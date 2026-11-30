@@ -85,6 +85,19 @@ Assert-True (Test-CgPortInSpec -Spec @('80', '5985-5986') -Port 5986) 'port rang
 Assert-True (-not (Test-CgPortInSpec -Spec @('Any') -Port 445)) 'Any is not an explicit port'
 Assert-True (-not (Test-CgPortInSpec -Spec @('RPC') -Port 135)) 'keyword is not a port'
 
+# Firewall scoping: app-package and service rules are not allow-everything rules
+Assert-True (Test-CgUnscopedRule -Program 'Any' -Package '' -Service 'Any') 'unscoped rule'
+Assert-True (-not (Test-CgUnscopedRule -Program 'Any' -Package 'S-1-15-2-1239072475-3687740317' -Service 'Any')) 'AppX package rule is scoped'
+Assert-True (-not (Test-CgUnscopedRule -Program 'C:\app\x.exe' -Package '' -Service 'Any')) 'program rule is scoped'
+Assert-True (-not (Test-CgUnscopedRule -Program 'Any' -Package '' -Service 'winmgmt')) 'service rule is scoped'
+Assert-True (Test-CgUnscopedRule -Program 'Any' -Package '*' -Service 'Any') 'wildcard package is unscoped'
+
+# Hops: a timeout carrying the target address is not a hop (seen on Windows)
+Assert-True (-not (Test-CgHopReply -Status 'TimedOut' -Address '1.1.1.1')) 'timeout is not a hop'
+Assert-True (Test-CgHopReply -Status 'TtlExpired' -Address '192.168.2.1') 'time-exceeded names a hop'
+Assert-True (Test-CgHopReply -Status 'Success' -Address '1.1.1.1') 'echo reply names the last hop'
+Assert-True (-not (Test-CgHopReply -Status 'TtlExpired' -Address '0.0.0.0')) 'unspecified address is not a hop'
+
 # netsh parsing (Windows 11 English output)
 $sample = @(
     'There is 1 interface on the system:', '',

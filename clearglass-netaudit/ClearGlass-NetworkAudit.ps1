@@ -418,16 +418,17 @@ function Invoke-CgPing {
 }
 
 # Small HTTP client on HttpWebRequest: same behaviour on both editions, can
-# bypass the proxy for LAN targets, never follows redirects, caps the body.
+# bypass the proxy for LAN targets, follows redirects only when asked, caps the body.
 function Invoke-CgHttp {
     param([Parameter(Mandatory)][string]$Uri, [string]$Method = 'GET', [AllowNull()][string]$Body = $null,
-        [hashtable]$Headers = @{}, [string]$ContentType = '', [int]$TimeoutMs = 5000, [switch]$NoProxy,
+        [hashtable]$Headers = @{}, [string]$ContentType = '', [int]$TimeoutMs = 5000, [switch]$NoProxy, [switch]$FollowRedirects,
         [int]$MaxChars = 262144)
     $request = [System.Net.HttpWebRequest][System.Net.WebRequest]::Create($Uri)
     $request.Method = $Method
     $request.Timeout = $TimeoutMs
     $request.ReadWriteTimeout = $TimeoutMs
-    $request.AllowAutoRedirect = $false
+    $request.AllowAutoRedirect = [bool]$FollowRedirects
+    if ($FollowRedirects) { $request.MaximumAutomaticRedirections = 3 }
     $request.UserAgent = 'ClearGlass-NetAudit/' + $script:CgVersion
     if ($NoProxy) { $request.Proxy = $null }
     foreach ($key in $Headers.Keys) { $request.Headers[$key] = [string]$Headers[$key] }
@@ -727,6 +728,12 @@ function Invoke-CgLinkCeiling {
         return
     }
     $timestamps = [bool]$script:CgTcpTimestamps
+    if ($path.Kind -eq 'Virtual') {
+        Add-CgFinding -Id 'PERF.CEILING' -Category 'Performance' -Check 'Link ceiling' -Status NOT_VERIFIED `
+            -Detail ('The active route uses a virtual adapter reporting {0} Mbps. That figure is nominal, not a physical limit, so no ceiling is computed.' -f $path.LinkRxMbps) `
+            -Recommendation 'Run the audit on the physical connection (VPN off) to compare the link with your plan.'
+        return
+    }
     if ($path.Kind -eq 'Wi-Fi') {
         $wifi = $script:CG.Facts['WiFi']
         $phy = $null
@@ -884,6 +891,15 @@ $script:CgRiskyPorts = @(
     @{ Port = 27017; Proto = 'TCP'; Name = 'MongoDB'; Sev = 'High'; WindowsDefault = $false }
 )
 
+# A rule is unscoped only when no program, AppX package or service limits it.
+# Built-in app rules (for example "Desktop App Web Viewer") leave Program at
+# Any but are bound to their package SID, so they are not allow-everything rules.
+function Test-CgUnscopedRule {
+    param([string]$Program = 'Any', [string]$Package = '', [string]$Service = 'Any')
+    $noPackage = (-not $Package) -or @('Any', '*') -contains $Package
+    return ($Program -eq 'Any' -and $noPackage -and $Service -eq 'Any')
+}
+
 function Test-CgPortInSpec {
     # True when a firewall LocalPort list names the port explicitly or in a range.
     param([string[]]$Spec, [int]$Port)
@@ -937,6 +953,7 @@ function Invoke-CgFirewallRules {
     $ports = @{}; foreach ($f in @(Get-NetFirewallPortFilter -PolicyStore ActiveStore -ErrorAction SilentlyContinue)) { $ports[[string]$f.InstanceID] = $f }
     $addresses = @{}; foreach ($f in @(Get-NetFirewallAddressFilter -PolicyStore ActiveStore -ErrorAction SilentlyContinue)) { $addresses[[string]$f.InstanceID] = $f }
     $apps = @{}; foreach ($f in @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction SilentlyContinue)) { $apps[[string]$f.InstanceID] = $f }
+    $services = @{}; foreach ($f in @(Get-NetFirewallServiceFilter -PolicyStore ActiveStore -ErrorAction SilentlyContinue)) { $services[[string]$f.InstanceID] = $f }
     $exposures = New-Object System.Collections.Generic.List[object]
     $broad = New-Object System.Collections.Generic.List[object]
     $publicRules = New-Object System.Collections.Generic.List[string]
@@ -951,11 +968,15 @@ function Invoke-CgFirewallRules {
         $joined++
         $remote = 'Any'
         if ($addresses.ContainsKey($key)) { $remote = (@($addresses[$key].RemoteAddress) | ForEach-Object { [string]$_ }) -join ',' }
-        $program = 'Any'
-        if ($apps.ContainsKey($key)) { $program = [string]$apps[$key].Program }
+        $program = 'Any'; $package = ''; $service = 'Any'
+        if ($apps.ContainsKey($key)) {
+            $program = [string](Get-CgProp -Object $apps[$key] -Name 'Program' -Default 'Any')
+            $package = [string](Get-CgProp -Object $apps[$key] -Name 'Package' -Default '')
+        }
+        if ($services.ContainsKey($key)) { $service = [string](Get-CgProp -Object $services[$key] -Name 'Service' -Default 'Any') }
         $localPorts = @($pf.LocalPort | ForEach-Object { [string]$_ })
         $proto = [string]$pf.Protocol
-        if ($localPorts -contains 'Any' -and $program -eq 'Any' -and @('Any', 'TCP', 'UDP') -contains $proto -and $remote -match 'Any') {
+        if ($localPorts -contains 'Any' -and (Test-CgUnscopedRule -Program $program -Package $package -Service $service) -and @('Any', 'TCP', 'UDP') -contains $proto -and $remote -match 'Any') {
             $broad.Add([ordered]@{ Rule = [string]$rule.DisplayName; Profile = $ruleProfile; Protocol = $proto; Remote = $remote })
         }
         foreach ($entry in $script:CgRiskyPorts) {
@@ -984,7 +1005,7 @@ function Invoke-CgFirewallRules {
     }
     foreach ($b in $broad) {
         Add-CgFinding -Id 'FW.BROAD' -Category 'Firewall' -Check 'Allow-everything inbound rule' -Status WARN -Severity High `
-            -Detail ("Rule '{0}' allows every {1} port from {2} with no program restriction (profile {3})." -f $b.Rule, $b.Protocol, $b.Remote, $b.Profile) `
+            -Detail ("Rule '{0}' allows {1} from {2} with no program, app-package or service restriction (profile {3})." -f $b.Rule, $(if ($b.Protocol -eq 'Any') { 'every port and protocol' } else { 'every ' + $b.Protocol + ' port' }), $b.Remote, $b.Profile) `
             -Recommendation 'Replace it with rules scoped to the program and ports that need them.' -Evidence $b
     }
     Add-CgFinding -Id 'FW.RULES' -Category 'Firewall' -Check 'Inbound allow rules' -Status INFO `
@@ -1065,8 +1086,8 @@ function Invoke-CgLegacyProtocols {
         if (-not [bool]$smbServer.RequireSecuritySignature) {
             Add-CgFinding -Id 'SMB.SIGNING' -Category 'Legacy protocols' -Check 'SMB server signing' -Status WARN `
                 -Detail 'The SMB server does not require signing, so sessions to this PC can be relayed or tampered with on the local network.' `
-                -Recommendation 'Require signing: Set-SmbServerConfiguration -RequireSecuritySignature $true (elevated). Windows 11 24H2 requires it by default.' `
-                -Reference 'https://learn.microsoft.com/windows-server/storage/file-server/smb-signing-overview'
+                -Recommendation 'Require signing: Set-SmbServerConfiguration -RequireSecuritySignature $true (elevated). Windows 11 24H2 Pro, Enterprise and Education require it by default; Home and Windows Server 2025 do not require inbound signing.' `
+                -Reference 'https://learn.microsoft.com/windows-server/storage/file-server/smb-signing'
         }
         else { Add-CgFinding -Id 'SMB.SIGNING' -Category 'Legacy protocols' -Check 'SMB server signing' -Status PASS -Detail 'SMB server requires signing.' }
     }
@@ -1405,7 +1426,7 @@ function Invoke-CgInternetLatency {
     $script:CG.Measurements['TcpConnect'] = $tcp
     if ($r.Received -eq 0) {
         if ($tcp.Failures -lt $tcp.Attempts) {
-            Add-CgFinding -Id 'PERF.INTERNET' -Category 'Performance' -Check 'Internet latency' -Status WARN -Severity Low `
+            Add-CgFinding -Id 'PERF.INTERNET' -Category 'Performance' -Check 'Internet latency' -Status INFO -Severity Low `
                 -Detail ('ICMP to {0} is blocked, but TCP 443 connects in a median {1} ms, so the path works.' -f $target, $tcp.Stats.Median) `
                 -Recommendation 'Something on the path filters ping. Latency below comes from TCP handshakes instead.' -Evidence @{ Ping = $r; Tcp = $tcp }
         }
@@ -1450,6 +1471,11 @@ function Invoke-CgPathMtu {
     }
 }
 
+function Test-CgHopReply {
+    param([string]$Status, [string]$Address)
+    return (@('Success', 'TtlExpired', 'TimeExceeded') -contains $Status -and $Address -and $Address -ne '0.0.0.0')
+}
+
 function Invoke-CgHops {
     $target = Resolve-CgIPv4 -HostName $TestHost
     if (-not $target) { return }
@@ -1466,18 +1492,23 @@ function Invoke-CgHops {
                     $reply = $ping.Send($target, 1000, $buffer, $options)
                     $sw.Stop()
                     $status = [string]$reply.Status
-                    if ($reply.Address -and [string]$reply.Address -ne '0.0.0.0') { $address = [string]$reply.Address; $rtt = [math]::Round($sw.Elapsed.TotalMilliseconds, 1) }
+                    if (Test-CgHopReply -Status $status -Address ([string]$reply.Address)) { $address = [string]$reply.Address; $rtt = [math]::Round($sw.Elapsed.TotalMilliseconds, 1) }
                 }
                 catch { $status = 'Exception' }
             }
             $class = ''
             if ($address) { $class = Get-CgIPv4Class -Address $address }
             $hops.Add([ordered]@{ Ttl = $ttl; Address = Protect-CgValue -Value $address -Kind IP; Class = $class; RttMs = $rtt; Status = $status })
-            if ($address -eq $target) { break }
+            if ($status -eq 'Success') { break }
         }
     }
     finally { $ping.Dispose() }
     $script:CG.Facts['Hops'] = $hops.ToArray()
+    if (@($hops | Where-Object { $_.Address }).Count -eq 0) {
+        Add-CgFinding -Id 'NET.HOPS' -Category 'Network path' -Check 'First hops' -Status NOT_VERIFIED `
+            -Detail 'No hop returned ICMP time-exceeded (filtered on this path), so double NAT could not be checked.'
+        return
+    }
     $beforePublic = New-Object System.Collections.Generic.List[object]
     foreach ($h in $hops) { if ($h.Class -eq 'Public') { break }; if ($h.Class) { $beforePublic.Add($h) } }
     $privateHops = @($beforePublic | Where-Object { $_.Class -eq 'Private' })
@@ -1502,9 +1533,18 @@ function Invoke-CgHops {
 
 function Invoke-CgPublicIdentity {
     $resp = $null
-    try { $resp = Invoke-CgHttp -Uri 'https://1.1.1.1/cdn-cgi/trace' -TimeoutMs 6000 } catch { $resp = $null }
-    if ($null -eq $resp -or $resp.StatusCode -ne 200) {
-        Add-CgFinding -Id 'NET.EGRESS' -Category 'Network path' -Check 'Public egress' -Status NOT_VERIFIED -Detail 'Cloudflare trace endpoint unreachable.'
+    $why = ''
+    foreach ($uri in 'https://1.1.1.1/cdn-cgi/trace', 'https://www.cloudflare.com/cdn-cgi/trace/') {
+        try {
+            $resp = Invoke-CgHttp -Uri $uri -TimeoutMs 6000 -FollowRedirects
+            if ($resp.StatusCode -eq 200 -and $resp.Body -match '(?m)^ip=') { break }
+            $why = ('{0} returned HTTP {1}' -f $uri, $resp.StatusCode)
+        }
+        catch { $why = ('{0}: {1}' -f $uri, $_.Exception.Message) }
+        $resp = $null
+    }
+    if ($null -eq $resp) {
+        Add-CgFinding -Id 'NET.EGRESS' -Category 'Network path' -Check 'Public egress' -Status NOT_VERIFIED -Detail ('Cloudflare trace endpoints unreachable ({0}).' -f $why)
         return
     }
     $kv = [ordered]@{}
@@ -1970,8 +2010,10 @@ function Invoke-CgThroughput {
     }
     $maxBytes = [int64]$ThroughputMaxMB * 1000000
     $pingTarget = Resolve-CgIPv4 -HostName $TestHost
-    Write-Host ('   download: {0} streams for {1} s (cap {2} MB)...' -f $ThroughputStreams, $ThroughputSeconds, $ThroughputMaxMB) -ForegroundColor DarkGray
-    $down = [ClearGlassNetAudit.Throughput]::Run('download', $DownloadUrl, $ThroughputStreams, $ThroughputSeconds, $maxBytes, 0, $pingTarget)
+    # Download may use 60% of the byte budget so the upload test always runs.
+    $downBudget = [int64][math]::Floor($maxBytes * 0.6)
+    Write-Host ('   download: {0} streams for {1} s (budget {2} MB of {3} MB)...' -f $ThroughputStreams, $ThroughputSeconds, [math]::Floor($downBudget / 1e6), $ThroughputMaxMB) -ForegroundColor DarkGray
+    $down = [ClearGlassNetAudit.Throughput]::Run('download', $DownloadUrl, $ThroughputStreams, $ThroughputSeconds, $downBudget, 0, $pingTarget)
     $up = $null
     $remaining = $maxBytes - $down.Bytes
     if ($remaining -ge 20000000) {
@@ -1989,15 +2031,23 @@ function Invoke-CgThroughput {
     $expected = $null
     if ($PlanMbps -gt 0) { $expected = [double]$PlanMbps }
     if ($null -ne $ceiling -and ($null -eq $expected -or [double]$ceiling -lt $expected)) { $expected = [double]$ceiling }
+    $notes = New-Object System.Collections.Generic.List[string]
+    if ($down.Errors -gt 0) { $notes.Add(('{0} download request error(s), last: {1}' -f $down.Errors, $down.LastError)) }
+    if ($up -and $up.Errors -gt 0) { $notes.Add(('{0} upload request error(s), last: {1}' -f $up.Errors, $up.LastError)) }
+    if ($down.CapReached) { $notes.Add(('the download byte budget ran out after {0} s, so the steady figure covers a short window' -f $down.Seconds)) }
+    if ($down.PeakMbps -gt 0 -and $down.Mbps -lt 0.25 * $down.PeakMbps) { $notes.Add('the steady rate is under a quarter of the peak, so the transfer stalled (server throttling or a dropped connection)') }
     $status = 'INFO'; $rec = ''
-    if ($null -ne $expected -and $down.Mbps -lt 0.8 * $expected) {
+    if ($notes.Count -gt 0) {
+        $rec = 'Re-run later or with a larger -ThroughputMaxMB and -ThroughputSeconds before drawing conclusions from this result.'
+    }
+    elseif ($null -ne $expected -and $down.Mbps -lt 0.8 * $expected) {
         $status = 'WARN'
         $rec = 'Below 80% of what the link and plan allow. Test again wired, with other traffic stopped. If wired results stay low, compare with router inspection features (IPS, DPI, QoS) temporarily changed in a controlled test, and check the router CPU (-SnmpCommunity, or its status page).'
     }
-    $upText = 'not run (byte cap)'
+    $upText = 'not run (byte budget used)'
     if ($up) { $upText = ('{0} (peak {1})' -f (Format-CgMbps $up.Mbps), (Format-CgMbps $up.PeakMbps)) }
     Add-CgFinding -Id 'PERF.THROUGHPUT' -Category 'Performance' -Check 'Active throughput' -Status $status `
-        -Detail ('Download {0} steady (peak {1}) over {2} streams, {3:N0} MB moved{4}; upload {5}.{6}' -f (Format-CgMbps $down.Mbps), (Format-CgMbps $down.PeakMbps), $down.Streams, ($down.Bytes / 1e6), $(if ($down.CapReached) { ', byte cap reached' } else { '' }), $upText, $(if ($null -ne $expected) { ' Expected ceiling: ' + (Format-CgMbps $expected) + '.' } else { '' })) `
+        -Detail ('Download {0} steady (peak {1}) over {2} streams, {3:N0} MB moved; upload {4}.{5}{6}' -f (Format-CgMbps $down.Mbps), (Format-CgMbps $down.PeakMbps), $down.Streams, ($down.Bytes / 1e6), $upText, $(if ($null -ne $expected) { ' Expected ceiling: ' + (Format-CgMbps $expected) + '.' } else { '' }), $(if ($notes.Count -gt 0) { ' Notes: ' + ($notes -join '; ') + '.' } else { '' })) `
         -Recommendation $rec -Reference 'Endpoints: https://github.com/cloudflare/speedtest (downloadApiUrl/uploadApiUrl defaults)' `
         -Evidence @{ Download = $down; Upload = $up }
     $idle = $script:CG.Measurements['Internet']

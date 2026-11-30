@@ -62,7 +62,7 @@ If the link is not the limit, the active test, the gateway latency under load an
 ## What leaves the machine
 
 - Quick: nothing beyond the DNS lookups Windows already makes.
-- Standard adds: ICMP echo to the gateway and `-TestHost` (default `1.1.1.1`), five TCP connections to its port 443, a GET to `https://1.1.1.1/cdn-cgi/trace`, DNS queries for `www.microsoft.com`, `www.wikipedia.org`, `www.cloudflare.com`, `cloudflare.com`, `dnssec-failed.org` and `whoami.akamai.net` (the last one also sent directly to 1.1.1.1 and 8.8.8.8), and an SSDP multicast search on the local network.
+- Standard adds: ICMP echo to the gateway and `-TestHost` (default `1.1.1.1`), five TCP connections to its port 443, a GET to `https://1.1.1.1/cdn-cgi/trace` (falling back to `https://www.cloudflare.com/cdn-cgi/trace/`), DNS queries for `www.microsoft.com`, `www.wikipedia.org`, `www.cloudflare.com`, `cloudflare.com`, `dnssec-failed.org` and `whoami.akamai.net` (the last one also sent directly to 1.1.1.1 and 8.8.8.8), and an SSDP multicast search on the local network.
 - `-ActiveThroughput` downloads from and uploads to `speed.cloudflare.com/__down` and `/__up`, the defaults of Cloudflare's open-source speed test (github.com/cloudflare/speedtest). Override with `-DownloadUrl` and `-UploadUrl`.
 
 Reports stay on disk. Nothing is uploaded.
@@ -89,6 +89,8 @@ Every finding stores the SHA-256 of the previous finding, starting from a genesi
 - Windows 11 24H2 and later withhold Wi-Fi details from desktop apps unless location access is on (Settings > Privacy & security > Location). The report says so when this happens. Source: learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes
 - DNSSEC and interception results are inference from test domains and are worded that way. If a test domain stops behaving as expected, the check reports `NOT_VERIFIED`.
 - SNMP support is v2c GET/GET-NEXT only. v3 is not implemented.
+- Hop tracing, path MTU and the latency-under-load grade need ICMP. Where the path filters it (common on cloud VMs), those checks report `NOT_VERIFIED` and internet latency falls back to TCP handshake timing.
+- A virtual or VPN adapter reports a nominal link speed, so the link-ceiling check is skipped on one.
 - Bufferbloat grades use this audit's own thresholds (increase under 5 ms A+, 30 A, 60 B, 200 C, 400 D).
 
 ## Tests
