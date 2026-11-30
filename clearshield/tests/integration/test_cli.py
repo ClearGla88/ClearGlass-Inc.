@@ -48,14 +48,15 @@ def test_changed_missing_and_metadata_findings(initialized, run):
 
 
 def test_unreadable_is_reported_as_collection_problem(initialized, run, monkeypatch):
-    real_open = os.open
+    real_open_at = integrity._open_at
+    watched_name = os.path.basename(initialized.watched)
 
-    def deny_watched(path, flags, *rest):
-        if os.fspath(path) == initialized.watched:
+    def deny_watched(dir_fd, name, flags):
+        if name == watched_name:
             raise PermissionError(13, "Permission denied")
-        return real_open(path, flags, *rest)
+        return real_open_at(dir_fd, name, flags)
 
-    monkeypatch.setattr(integrity.os, "open", deny_watched)  # integrity.os is the global os module
+    monkeypatch.setattr(integrity, "_open_at", deny_watched)  # files are opened relative to their directory
     code, out, _ = run("scan", "--json")
     assert code == 1 and kinds(out) == ["unreadable"]
 
