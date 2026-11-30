@@ -41,6 +41,12 @@ Assert-True ($newItem[0].Extent.Text -match '-ItemType Directory') 'New-Item onl
 $netsh = @($commands | Where-Object { $_.GetCommandName() -eq 'netsh.exe' })
 Assert-True ($netsh.Count -ge 1) 'netsh calls found'
 foreach ($c in $netsh) { Assert-True ($c.Extent.Text -match '\bshow\b') ('netsh call is read-only: ' + $c.Extent.Text) }
+$addType = @($commands | Where-Object { $_.GetCommandName() -eq 'Add-Type' -and $_.Extent.Text -match '-TypeDefinition' })
+Assert-True ($addType.Count -ge 1) 'Add-Type compile calls found'
+foreach ($c in $addType) { Assert-True ($c.Extent.Text -match '-IgnoreWarnings') 'compiler warnings cannot abort the audit' }
+$csharp = [regex]::Match((Get-Content -LiteralPath $ScriptPath -Raw), "(?s)CgThroughputSource = @'(.*?)'@").Groups[1].Value
+Assert-True ($csharp.Length -gt 1000) 'C# engine source found'
+Assert-True ($csharp -notmatch 'ServicePointManager|WebRequest|WebClient') 'C# engine avoids APIs obsolete on .NET 6+'
 $writes = @($tokens | Where-Object { $_.Text -eq 'WriteAllText' })
 Assert-Equal 1 $writes.Count 'one file-write primitive (Write-CgUtf8)'
 

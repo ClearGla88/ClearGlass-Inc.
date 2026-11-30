@@ -1736,8 +1736,6 @@ namespace ClearGlassNetAudit
         public static ThroughputResult Run(string direction, string url, int streams, int seconds,
                                            long maxBytes, int uploadChunkBytes, string pingTarget)
         {
-            ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, streams * 4);
-            ServicePointManager.Expect100Continue = false;
             bool upload = string.Equals(direction, "upload", StringComparison.OrdinalIgnoreCase);
             ThroughputResult result = new ThroughputResult();
             result.Direction = upload ? "upload" : "download";
@@ -1921,10 +1919,12 @@ function Initialize-CgThroughputType {
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         Add-Type -AssemblyName System.Net.Http
         $httpAssembly = [System.Net.Http.HttpClient].Assembly.Location
-        Add-Type -TypeDefinition $script:CgThroughputSource -Language CSharp -ReferencedAssemblies @($httpAssembly, 'System.dll')
+        Add-Type -TypeDefinition $script:CgThroughputSource -Language CSharp -ReferencedAssemblies @($httpAssembly, 'System.dll') -IgnoreWarnings
     }
     else {
-        Add-Type -TypeDefinition $script:CgThroughputSource -Language CSharp
+        # Add-Type treats compiler warnings as errors; newer .NET releases add
+        # obsoletion warnings, which must not stop the audit.
+        Add-Type -TypeDefinition $script:CgThroughputSource -Language CSharp -IgnoreWarnings
     }
 }
 
@@ -1961,6 +1961,13 @@ function Invoke-CgThroughput {
         return
     }
     Initialize-CgThroughputType
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        # .NET Framework's HttpClient runs on ServicePointManager, which allows 2
+        # connections per host by default and sends Expect: 100-continue on POST.
+        # On PowerShell 7 these settings no longer affect HttpClient.
+        [System.Net.ServicePointManager]::DefaultConnectionLimit = [math]::Max([System.Net.ServicePointManager]::DefaultConnectionLimit, $ThroughputStreams * 4)
+        [System.Net.ServicePointManager]::Expect100Continue = $false
+    }
     $maxBytes = [int64]$ThroughputMaxMB * 1000000
     $pingTarget = Resolve-CgIPv4 -HostName $TestHost
     Write-Host ('   download: {0} streams for {1} s (cap {2} MB)...' -f $ThroughputStreams, $ThroughputSeconds, $ThroughputMaxMB) -ForegroundColor DarkGray

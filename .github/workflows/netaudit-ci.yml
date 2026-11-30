@@ -4,6 +4,11 @@
 # runner (Quick, Standard with a 200 MB capped throughput test, and a redacted
 # run), report verification, and a check that redaction removed the public IP.
 #
+# The Windows jobs do not use actions/checkout: this repository's name ends in
+# '.', and Windows cannot use the runner's workspace path (D:\a\ClearGlass-Inc.\
+# ClearGlass-Inc.), so checkout fails before any step runs. They fetch the commit
+# under test anonymously (the repository is public) into the runner's temp folder.
+#
 # Security posture: read-only token, no secrets, no writes to the repository,
 # credentials not persisted. The checkout pin is the one already used in this
 # repository (v6.0.3). PSScriptAnalyzer runs only if the runner image has it.
@@ -49,17 +54,27 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          persist-credentials: false
+      - name: Fetch the commit under test
+        shell: powershell
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'fetch failed' }
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }
+          git -C src log -1 --format='testing %H'
+          exit 0
       - name: Unit and contract tests (C# 5 compile of the throughput engine)
         shell: powershell
+        working-directory: ${{ runner.temp }}/src
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clearglass-netaudit\tests\Invoke-NetAuditTests.ps1
           if ($LASTEXITCODE -ne 0) { throw "tests failed ($LASTEXITCODE)" }
           exit 0
       - name: Audit, Quick mode
         shell: powershell
+        working-directory: ${{ runner.temp }}/src
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clearglass-netaudit\ClearGlass-NetworkAudit.ps1 -Mode Quick -OutputDirectory out\quick
           $code = $LASTEXITCODE
@@ -70,6 +85,7 @@ jobs:
           exit 0
       - name: Audit, Standard mode with capped throughput test
         shell: powershell
+        working-directory: ${{ runner.temp }}/src
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clearglass-netaudit\ClearGlass-NetworkAudit.ps1 -Mode Standard -PingCount 6 -CounterSeconds 3 -ActiveThroughput -ThroughputSeconds 4 -ThroughputStreams 2 -ThroughputMaxMB 200 -OutputDirectory out\standard
           $code = $LASTEXITCODE
@@ -86,17 +102,27 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-        with:
-          persist-credentials: false
+      - name: Fetch the commit under test
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init --quiet src
+          git -C src fetch --quiet --depth 1 --no-tags "https://github.com/$env:GITHUB_REPOSITORY" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'fetch failed' }
+          git -C src -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'checkout failed' }
+          git -C src log -1 --format='testing %H'
+          exit 0
       - name: Unit and contract tests
         shell: pwsh
+        working-directory: ${{ runner.temp }}/src
         run: |
           pwsh -NoProfile -File clearglass-netaudit/tests/Invoke-NetAuditTests.ps1
           if ($LASTEXITCODE -ne 0) { throw "tests failed ($LASTEXITCODE)" }
           exit 0
       - name: PSScriptAnalyzer (errors fail; warnings are printed)
         shell: pwsh
+        working-directory: ${{ runner.temp }}/src
         run: |
           if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) { Write-Host '::notice::PSScriptAnalyzer is not on this runner image; skipped.'; exit 0 }
           $issues = @(Invoke-ScriptAnalyzer -Path clearglass-netaudit -Recurse -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost)
@@ -106,6 +132,7 @@ jobs:
           exit 0
       - name: Audit, Deep mode with capped throughput test
         shell: pwsh
+        working-directory: ${{ runner.temp }}/src
         run: |
           pwsh -NoProfile -File clearglass-netaudit/ClearGlass-NetworkAudit.ps1 -Mode Deep -PingCount 6 -CounterSeconds 3 -ActiveThroughput -ThroughputSeconds 4 -ThroughputStreams 2 -ThroughputMaxMB 200 -OutputDirectory out/deep
           $code = $LASTEXITCODE
@@ -116,6 +143,7 @@ jobs:
           exit 0
       - name: Redacted run leaks no public address
         shell: pwsh
+        working-directory: ${{ runner.temp }}/src
         run: |
           pwsh -NoProfile -File clearglass-netaudit/ClearGlass-NetworkAudit.ps1 -Mode Standard -PingCount 4 -CounterSeconds 3 -Redact -OutputDirectory out/redacted
           if ($LASTEXITCODE -ge 3) { throw "audit incomplete ($LASTEXITCODE)" }
