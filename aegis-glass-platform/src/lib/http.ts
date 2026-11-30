@@ -1,4 +1,5 @@
-import { cookieNameFor, parseCookies, unsealSessionId } from "./session";
+import { b64url, hmacSha256 } from "./crypto";
+import { cookieNameFor, loginCookieNameFor, parseCookies, unsealLoginId, unsealSessionId } from "./session";
 import type { Runtime } from "./runtime";
 import type { Refusal } from "./service";
 
@@ -18,6 +19,11 @@ export function sessionIdFrom(request: Request, rt: Runtime): string | null {
   return unsealSessionId(rt.config.keys.session, cookies[cookieNameFor(rt.config.appOrigin)]);
 }
 
+export function loginIdFrom(request: Request, rt: Runtime): string | null {
+  const cookies = parseCookies(request.headers.get("cookie"));
+  return unsealLoginId(rt.config.keys.session, cookies[loginCookieNameFor(rt.config.appOrigin)]);
+}
+
 /**
  * CSRF defence for state-changing requests: the Origin header must be ours.
  * Browsers always send Origin on cross-site POSTs, so a missing Origin is only
@@ -31,25 +37,28 @@ export function sameOrigin(request: Request, rt: Runtime): boolean {
 
 export const forbiddenOrigin = () => json({ error: "cross_origin_request_refused" }, 403);
 
-// Per-process fixed-window limiter. A multi-instance deployment needs a shared
-// store (Redis or Postgres) for limits to hold across instances.
-const windows = new Map<string, { start: number; count: number }>();
-
-export function rateLimited(key: string, limit: number, windowMs = 60_000, now = Date.now()): boolean {
-  const w = windows.get(key);
-  if (!w || now - w.start >= windowMs) {
-    windows.set(key, { start: now, count: 1 });
-    if (windows.size > 50_000) windows.clear();
-    return false;
-  }
-  w.count += 1;
-  return w.count > limit;
+/**
+ * Shared fixed-window limiter: one atomic counter per bucket and window in
+ * PostgreSQL, so a limit holds across every application instance. The bucket
+ * is the limiter name plus a keyed hash of the subject (a session id or a
+ * network address), so neither is stored in the clear.
+ */
+export async function rateLimited(rt: Runtime, limiter: string, subject: string, limit: number, windowMs = 60_000): Promise<boolean> {
+  const bucket = `${limiter}:${b64url(hmacSha256(rt.config.keys.rateLimit, `${limiter}\u0000${subject}`)).slice(0, 32)}`;
+  return (await rt.store.hitRateLimit(bucket, windowMs, Date.now())) > limit;
 }
 
 export const tooMany = () => json({ error: "rate_limited" }, 429, { "Retry-After": "60" });
 
-export function resetRateLimits() {
-  windows.clear();
+export async function resetRateLimits(rt: Runtime) {
+  await rt.store.clearRateLimits();
 }
+
+/**
+ * The client address for limits on unauthenticated routes. Behind a proxy this
+ * is the first X-Forwarded-For hop, which is only trustworthy when the proxy
+ * overwrites the header; deployment notes say which platforms do.
+ */
+export const clientAddress = (request: Request): string => request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

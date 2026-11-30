@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request, rt)) return forbiddenOrigin();
   const sessionId = sessionIdFrom(request, rt);
   if (sessionId) {
-    const r = await rt.service.revokeSession(sessionId, sessionId);
+    const r = await rt.service.revokeSession(sessionId, sessionId, "logout");
     // A paused session cannot act, but it can still end itself.
     if (!r.ok) await rt.store.revokeSession(sessionId, Date.now());
   }

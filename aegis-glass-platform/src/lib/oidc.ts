@@ -96,7 +96,11 @@ export function mapRoles(cfg: Pick<OidcConfig, "rolesClaim" | "roleMap">, claims
   return [...roles].sort();
 }
 
-const detailOf = (err: unknown): string => (err instanceof Error ? err.message.slice(0, 200) : "unknown error");
+/** Library messages are fixed strings, but they are trimmed to printable ASCII anyway before reaching the audit trail. */
+const detailOf = (err: unknown): string => (err instanceof Error ? err.message.replace(/[^\x20-\x7e]/g, "?").slice(0, 200) : "unknown error");
+
+/** The callback's "error" parameter is attacker-controllable text; only RFC 6749-shaped codes are kept. */
+const errorCode = (value: string): string => (/^[a-z_]{1,64}$/.test(value) ? value : "unrecognised_error");
 
 export class OidcClient {
   private discovery: { at: number; server: Promise<oauth.AuthorizationServer> } | null = null;
@@ -169,7 +173,7 @@ export class OidcClient {
     try {
       params = oauth.validateAuthResponse(as, this.client, callbackUrl, login.state);
     } catch (err) {
-      if (err instanceof oauth.AuthorizationResponseError) throw new OidcError("idp_error", err.error);
+      if (err instanceof oauth.AuthorizationResponseError) throw new OidcError("idp_error", errorCode(err.error));
       throw new OidcError("invalid_callback", detailOf(err));
     }
 
@@ -188,7 +192,7 @@ export class OidcClient {
         ...(login.requestedAuth ? { maxAge: STEP_UP_MAX_AGE_SECONDS } : {}),
       });
     } catch (err) {
-      if (err instanceof oauth.ResponseBodyError) throw new OidcError("token_exchange_failed", err.error);
+      if (err instanceof oauth.ResponseBodyError) throw new OidcError("token_exchange_failed", errorCode(err.error));
       throw new OidcError("id_token_rejected", detailOf(err));
     }
     try {

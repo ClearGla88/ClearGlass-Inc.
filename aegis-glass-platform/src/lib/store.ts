@@ -320,7 +320,7 @@ export class AegisStore {
    */
   async provisionIdentity(p: { issuer: string; subject: string; user: UserRecord; now: number }): Promise<{ user: UserRecord; created: boolean }> {
     return this.db.transaction(async (tx) => {
-      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`aegis-identity:${p.issuer}\u0000${p.subject}`]);
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`aegis-identity:${JSON.stringify([p.issuer, p.subject])}`]);
       const existing = await tx.query<Row>(
         "SELECT u.* FROM identities i JOIN users u ON u.user_id = i.user_id WHERE i.issuer = $1 AND i.subject = $2",
         [p.issuer, p.subject],

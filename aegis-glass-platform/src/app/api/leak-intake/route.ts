@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request, rt)) return forbiddenOrigin();
   const sessionId = sessionIdFrom(request, rt);
   if (!sessionId) return json({ error: "session_required" }, 401);
-  if (rateLimited(`leak:${sessionId}`, 20)) return tooMany();
+  if (await rateLimited(rt, "leak", sessionId, 20)) return tooMany();
   if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES + 64 * 1024) return json({ error: "payload_too_large" }, 413);
   const form = await request.formData().catch(() => null);
   if (!form) return json({ error: "invalid_request" }, 400);
