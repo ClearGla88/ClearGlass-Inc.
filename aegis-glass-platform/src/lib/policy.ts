@@ -16,7 +16,7 @@ import {
 } from "./classification";
 import { rotationSecondsFor } from "./watermark";
 
-export const POLICY_VERSION = "aegis-pdp/2026-11-06.1";
+export const POLICY_VERSION = "aegis-pdp/2026-11-21.1";
 
 export const ROLES = ["member", "tenant_admin", "investigator"] as const;
 export type Role = (typeof ROLES)[number];
@@ -62,6 +62,13 @@ export interface DecisionContext {
   now: number;
   riskState: RiskState;
   purpose?: string | null;
+  /**
+   * false during an observe-only rollout: risk still tightens obligations
+   * (denser watermark, lower resolution, shorter lifetimes) but never blocks
+   * access. Each check that would have blocked is reported as "observe:<reason>".
+   * Defaults to true.
+   */
+  riskEnforced?: boolean;
 }
 
 export interface Obligations {
@@ -69,6 +76,8 @@ export interface Obligations {
   rotationSeconds: number;
   maxWidth: number;
   capabilityTtlSeconds: number;
+  /** How long the served preview may stay on screen. Never shorter than the capability. */
+  displayTtlSeconds: number;
   alert: "honey_access" | null;
 }
 
@@ -118,10 +127,16 @@ export function authorize(
   grants: readonly Grant[],
   ctx: DecisionContext,
 ): Decision {
+  const enforced = ctx.riskEnforced ?? true;
+  const observed: string[] = [];
+
   // 1. Tenant isolation comes before anything that could reveal the resource.
   if (subject.tenantId !== resource.tenantId) return deny("tenant_isolation");
   if (resource.revoked) return deny("asset_revoked");
-  if (ctx.riskState === "CRITICAL") return deny("risk_critical");
+  if (ctx.riskState === "CRITICAL") {
+    if (enforced) return deny("risk_critical");
+    observed.push("observe:risk_critical");
+  }
 
   // 2. Masters never leave storage through this layer; every view is a derivative.
   if (action === "download_original") return deny("originals_never_served");
@@ -133,8 +148,6 @@ export function authorize(
   }
 
   const policy = CLASSIFICATION_POLICY[resource.classification];
-  if (riskRank(ctx.riskState) > riskRank(policy.maxRisk)) return deny("risk_exceeds_classification_ceiling");
-  if (action === "export" && !policy.exportAllowed) return deny("export_disabled_for_classification");
 
   // 3. Entitlement. Checked before authentication strength, so a person with no
   //    access is never prompted to step up (that prompt would confirm the asset exists).
@@ -144,6 +157,7 @@ export function authorize(
 
   const entitlement = entitlementFor(subject, action, resource, grants, ctx.now);
   if (!entitlement) return deny("no_entitlement");
+  if (action === "export" && !policy.exportAllowed) return deny("export_disabled_for_classification");
   if (entitlement.kind !== "grant") {
     reasons.push({ owner: "owner", investigator_honey: "investigator:honey_asset", member_default: "tenant_member_default" }[entitlement.kind]);
   } else {
@@ -157,7 +171,14 @@ export function authorize(
     reasons.push(`grant:${grant.grantId}`);
   }
 
-  // 4. Authentication strength and freshness.
+  // 4. Risk ceiling for this label. Checked after entitlement for the same
+  //    reason: a refusal must not confirm the asset to someone with no access.
+  if (riskRank(ctx.riskState) > riskRank(policy.maxRisk)) {
+    if (enforced) return deny("risk_exceeds_classification_ceiling");
+    observed.push("observe:risk_exceeds_classification_ceiling");
+  }
+
+  // 5. Authentication strength and freshness.
   const authAge = ctx.now - subject.authTime;
   if (authRank(subject.authLevel) < authRank(policy.minAuth)) {
     return { effect: "step_up", reasons: ["insufficient_auth_strength"], requiredAuth: policy.minAuth, policyVersion: POLICY_VERSION };
@@ -166,15 +187,21 @@ export function authorize(
     return { effect: "step_up", reasons: ["auth_too_old"], requiredAuth: policy.minAuth, policyVersion: POLICY_VERSION };
   }
   if (ctx.riskState !== "LOW" && policy.freshAuthAtElevatedRiskSeconds !== null && authAge > policy.freshAuthAtElevatedRiskSeconds) {
-    return { effect: "step_up", reasons: ["elevated_risk_requires_fresh_auth"], requiredAuth: policy.minAuth, policyVersion: POLICY_VERSION };
+    if (enforced) {
+      return { effect: "step_up", reasons: ["elevated_risk_requires_fresh_auth"], requiredAuth: policy.minAuth, policyVersion: POLICY_VERSION };
+    }
+    observed.push("observe:elevated_risk_requires_fresh_auth");
   }
 
-  // 5. Obligations scale with both the label and the session's risk.
+  // 6. Obligations scale with both the label and the session's risk. CRITICAL
+  //    only reaches this point in observe-only mode and is treated as HIGH.
+  const elevated = ctx.riskState === "HIGH" || ctx.riskState === "CRITICAL";
   const watermark = maxDensity(policy.watermark, DENSITY_FLOOR_BY_RISK[ctx.riskState]);
-  const riskKey = ctx.riskState as Exclude<RiskState, "CRITICAL">;
-  const ttl = ctx.riskState === "HIGH" ? Math.max(30, Math.floor(policy.capabilityTtlSeconds / 2)) : policy.capabilityTtlSeconds;
+  const riskKey: Exclude<RiskState, "CRITICAL"> = ctx.riskState === "CRITICAL" ? "HIGH" : ctx.riskState;
+  const ttl = elevated ? Math.max(30, Math.floor(policy.capabilityTtlSeconds / 2)) : policy.capabilityTtlSeconds;
+  const displayTtl = Math.max(ttl, elevated ? Math.max(120, Math.floor(policy.displayTtlSeconds / 2)) : policy.displayTtlSeconds);
   const alert = resource.honey && !isInvestigator ? "honey_access" : null;
-  reasons.push(`risk:${ctx.riskState}`, `class:${resource.classification}`);
+  reasons.push(...observed, `risk:${ctx.riskState}`, `class:${resource.classification}`);
 
   return {
     effect: "permit",
@@ -186,11 +213,12 @@ export function authorize(
       rotationSeconds: rotationSecondsFor(watermark),
       maxWidth: MAX_WIDTH_BY_RISK[riskKey],
       capabilityTtlSeconds: ttl,
+      displayTtlSeconds: displayTtl,
       alert,
     },
   };
 }
 
 function noObligations(): Obligations {
-  return { watermark: "none", rotationSeconds: 0, maxWidth: 0, capabilityTtlSeconds: 0, alert: null };
+  return { watermark: "none", rotationSeconds: 0, maxWidth: 0, capabilityTtlSeconds: 0, displayTtlSeconds: 0, alert: null };
 }

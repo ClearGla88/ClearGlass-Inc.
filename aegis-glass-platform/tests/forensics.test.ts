@@ -81,14 +81,14 @@ describe("tamper evidence", () => {
   it("verification pinpoints an edit made by someone who bypassed the triggers", async () => {
     const events = await rig.rt.store.listAudit();
     const cps = await rig.rt.store.listCheckpoints();
-    const pub = rig.rt.config.keys.signing.publicKey;
-    expect(verifyChain(events, cps, pub)).toMatchObject({ ok: true });
+    const keys = (id: string) => rig.rt.config.keys.verificationKeys.get(id) ?? null;
+    expect(verifyChain(events, cps, keys)).toMatchObject({ ok: true });
 
     const edited = events.map((e) => (e.seq === 5 ? { ...e, data: { ...e.data, injected: true } } : e));
-    expect(verifyChain(edited, cps, pub)).toMatchObject({ ok: false, failedAtSeq: 5, reason: "content_altered" });
+    expect(verifyChain(edited, cps, keys)).toMatchObject({ ok: false, failedAtSeq: 5, reason: "content_altered" });
 
     const removed = events.filter((e) => e.seq !== 7);
-    expect(verifyChain(removed, cps, pub)).toMatchObject({ ok: false, reason: "sequence_gap" });
+    expect(verifyChain(removed, cps, keys)).toMatchObject({ ok: false, reason: "sequence_gap" });
 
     // Rebuilding every hash after an edit still fails: the signed checkpoint no longer matches.
     const { computeEventHash, GENESIS_HASH } = await import("@/lib/audit");
@@ -99,11 +99,12 @@ describe("tamper evidence", () => {
       prev = hash;
       return { ...rest, hash };
     });
-    expect(verifyChain(rebuilt, cps, pub)).toMatchObject({ ok: false, reason: "checkpoint_mismatch" });
+    expect(verifyChain(rebuilt, cps, keys)).toMatchObject({ ok: false, reason: "checkpoint_mismatch" });
 
     // A checkpoint signed by another key is rejected.
     const { generateSigningKeyPair } = await import("@/lib/crypto");
-    expect(verifyChain(events, cps, generateSigningKeyPair("x").publicKey)).toMatchObject({ ok: false, reason: "checkpoint_signature_invalid" });
+    const other = generateSigningKeyPair("x").publicKey;
+    expect(verifyChain(events, cps, () => other)).toMatchObject({ ok: false, reason: "checkpoint_signature_invalid" });
   });
 
   it("records refusals as well as successes", async () => {
