@@ -113,7 +113,10 @@ self.addEventListener("fetch", function (e) {
   // Renderer-stability controls and the unified station skin must never be
   // served stale after a hotfix. These use the network-first path.
   // Homepage contrast CSS is included so visual hotfixes are visible immediately.
-  var isCriticalRuntime = url.pathname === "/platform.js" ||
+  // Sentinel Core ships as several ES modules that import each other; serving
+  // a mix of cached and fresh modules after an update would break the page.
+  var isCriticalRuntime = url.pathname.indexOf("/sentinel-core/") === 0 ||
+    url.pathname === "/platform.js" ||
     url.pathname === "/security-stack-fusion.css" ||
     url.pathname === "/assets/css/neon-practical.css" ||
     url.pathname === "/assets/js/cinematic-motion.js" ||
