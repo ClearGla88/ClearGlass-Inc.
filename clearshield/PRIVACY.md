@@ -1,6 +1,6 @@
 # ClearShield privacy notice
 
-ClearShield runs on your host and sends nothing anywhere. It has no network code, no telemetry, and no upload function. This document lists exactly what it stores, where, who can read it, and how to delete it.
+ClearShield runs on your host. It has no network code, no telemetry and no upload function of its own. If you configure a witness, it runs the command you configure (for example `ssh`) and passes that command one checkpoint statement per scan, described under "What leaves the host". Otherwise it sends nothing anywhere. This document lists exactly what it stores, where, who can read it, and how to delete it.
 
 ## What is stored
 
@@ -20,6 +20,10 @@ Everything lives in the state directory (default `~/.local/state/clearshield`, o
 | Microphone session summary | device name, duration, the same level aggregates, start and end records | `audit.jsonl` | Transparency about every time the microphone was opened | Until purged |
 | Configuration | thresholds | `config.json` | Operator settings | Until edited |
 | HMAC key | 32 random bytes | `keys/` | Authenticate records | Until deleted |
+| Counts of unusable log lines and analysis statistics | `bad_timestamp: 1`, `duplicates: 5` | `audit.jsonl` (scan records) | Show what could not be counted | Until purged |
+| Senders of fake sshd journal entries | program name and uid, for example `logger`, `1000` (at most 5 per scan) | `audit.jsonl` | Investigate possible log injection by a local user | Until purged |
+| Witness stream id and outcome of each submission | random stream id, position, receipt status, witness record number and time | `state.json`, `audit.jsonl` | Show how far history is independently anchored | Until purged |
+| Copies of audit segments repaired by `recover` | the original segment, byte for byte | `quarantine/` | Keep the evidence of an interrupted write | Until you delete it |
 
 ## What is never collected
 
@@ -27,6 +31,12 @@ Everything lives in the state directory (default `~/.local/state/clearshield`, o
 - File contents. Only hashes and metadata are kept.
 - Passwords or authentication secrets, and attempted usernames for non-existent accounts (unless you opt in).
 - Full log lines, message bodies, keystrokes, screen contents, location, or any data from devices or accounts other than this host's.
+
+## What leaves the host
+
+Only when `checkpoint.witness.enabled` is true. Each statement contains: a random stream id, the host label you configured, the newest audit record's segment number, sequence number, HMAC tag and key id, the record format version, and this host's clock time. It contains no findings, file paths, file contents, addresses, usernames or audio. The tag is not readable without the host's key.
+
+The witness keeps every statement it receives, together with its own decisions, in an append-only store that its operator controls. Ask that operator about retention. Deleting statements means deleting the witness store, which also deletes the evidence it exists to keep. **[LEGAL REVIEW]** The host label may identify a machine or its owner. Choose labels accordingly when the witness is run by someone else.
 
 ## Who can read it
 
@@ -41,7 +51,8 @@ The microphone is off unless **both** `audio.live.enabled` is true in config.jso
 | To delete | Do this |
 |---|---|
 | Old audit history | `python3 clearshield.py rotate`, then `python3 clearshield.py purge --before-segment N`. The purge itself is logged, with the final tag of each deleted segment, so verification still works |
-| Everything | Delete the state directory: `rm -r <state-dir>`. Delete any checkpoints you copied elsewhere |
+| Everything | Delete the state directory: `rm -r <state-dir>`, which includes `quarantine/`. Delete any checkpoints you copied elsewhere, and ask the witness operator about statements the witness holds |
+| Copies kept by `recover` | Delete files in `<state-dir>/quarantine/` once the interruption has been investigated |
 | A specific record inside the active segment | Not possible without breaking the chain. Rotate, then purge the segment that contains it |
 
 ## Legal considerations
