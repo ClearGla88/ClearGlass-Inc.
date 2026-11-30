@@ -22,7 +22,7 @@ Checked 2026-11-21: www.clearglassinc.com is **not** built from this tree. The l
 | Agent-army orchestrator | `orchestrator.py`, `config.json` | CI smoke run |
 | Auto-heal controller | `auto_heal.py`, `error-patterns.json`, `healing-strategies.json` | `tests/test_auto_heal.py`. It expects its state in `.github/auto-heal/` and exits with status 2, before any API call, when that directory is missing (as it is now). |
 | Agent crypto runtime (Rust, `age`) | `Cargo.toml`, `Cargo.lock`, `src/` | `cargo test --locked`; `.github/workflows/agent-army-crypto.yml` also builds the release binary and checks the CLI encrypt/decrypt round trip and tamper rejection |
-| Repository hygiene gate | `tools/repo_hygiene.py`, `tools/repo_hygiene_baseline.json` | `tests/test_repo_hygiene.py`, CI |
+| Repository hygiene gate | `tools/repo_hygiene.py`, `tools/repo_hygiene_baseline.json`, `tools/public_documents.json` (office documents allowed in the repo) | `tests/test_repo_hygiene.py`, CI |
 | Workflow security gate | Baseline CI job `workflow-security` | zizmor 1.32.0 (offline) over `.github/workflows/`; fails on unpinned actions, broad token permissions, template injection, persisted credentials |
 | Security drift checks (weekly, read-only) | `.github/workflows/security-drift.yml`, `.cargo/audit.toml` | pip-audit on every requirements file, `npm audit --audit-level=high` on every `package-lock.json`, `cargo audit`, and the live site check. Also runs on PRs that change a lockfile. Exceptions in `.cargo/audit.toml` carry their evidence and a removal trigger |
 | Live site health checker | `tools/site_health.py` | `tests/test_site_health.py` (local HTTP server); run against the live site by `security-drift.yml` on schedule |

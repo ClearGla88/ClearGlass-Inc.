@@ -7,14 +7,21 @@ a committed file and does not stop files committed through other paths. This
 check inspects what is actually tracked (``git ls-files``) and fails on:
 
 * path rules  - raw email exports, Python bytecode, dependency/build output,
-                environment files, private-key material, Terraform state;
+                environment files, private-key material, Terraform state, and
+                office documents (.docx, .pdf, ...) not listed as public;
 * content rules - credential-shaped strings (cloud/API tokens, private keys).
 
 Findings name the file, line, and rule only. Matched values are never printed.
 
+Office documents need a listing because nothing here can read inside them, and
+personal documents (a statement, a benefits form, a cover letter) reached this
+public repository that way twice. Each tracked office document must appear in
+``tools/public_documents.json`` with a reason it may be public.
+
 Pre-existing findings that need an owner decision are listed, with a reason, in
-``tools/repo_hygiene_baseline.json``. A baseline entry that no longer matches a
-tracked finding is itself an error, so the baseline can only shrink.
+``tools/repo_hygiene_baseline.json``. An entry in either file that no longer
+matches a tracked finding is itself an error, so both lists can only shrink
+unless someone adds an entry on purpose.
 
 Usage::
 
@@ -34,8 +41,15 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 DEFAULT_BASELINE = Path(__file__).with_name("repo_hygiene_baseline.json")
+DEFAULT_PUBLIC_DOCUMENTS = Path(__file__).with_name("public_documents.json")
 MAX_SCAN_BYTES = 8 * 1024 * 1024
 BINARY_SNIFF_BYTES = 8192
+OFFICE_RULE = "office-document"
+# Kept in step with the office formats tools/build_pages_site.py never publishes,
+# plus PDF.
+OFFICE_SUFFIXES = frozenset({
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".pdf",
+})
 
 # (rule id, description, predicate on the POSIX path)
 PATH_RULES: tuple[tuple[str, str, object], ...] = (
@@ -51,6 +65,8 @@ PATH_RULES: tuple[tuple[str, str, object], ...] = (
      lambda p: p.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"}),
     ("terraform-state", "Terraform state (contains infrastructure secrets)",
      lambda p: p.name.endswith((".tfstate", ".tfstate.backup"))),
+    (OFFICE_RULE, "office document not listed in tools/public_documents.json",
+     lambda p: p.suffix.lower() in OFFICE_SUFFIXES),
 )
 
 # Lookbehinds stop matches that start mid-way through a longer token, such as a
@@ -137,6 +153,22 @@ def load_baseline(path: Path) -> list[dict[str, str]]:
     return entries
 
 
+def load_public_documents(path: Path) -> list[dict[str, str]]:
+    """Return the listed office documents as exceptions for the office-document rule."""
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("documents", []) if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: 'documents' must be a list")
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), str) and entry[key].strip() for key in ("path", "reason")
+        ):
+            raise ValueError(f"{path}: every document needs non-empty 'path' and 'reason'")
+    return [{"path": entry["path"], "rule": OFFICE_RULE, "reason": entry["reason"]} for entry in entries]
+
+
 def evaluate(findings: list[Finding], baseline: list[dict[str, str]]) -> tuple[list[Finding], list[Finding], list[str]]:
     """Split findings into (new, baselined) and report stale baseline entries."""
     allowed = {(entry["path"], entry["rule"]) for entry in baseline}
@@ -151,12 +183,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument("--public-documents", type=Path, default=DEFAULT_PUBLIC_DOCUMENTS)
     parser.add_argument("--all", action="store_true", help="also list baselined findings")
     args = parser.parse_args(argv)
 
     try:
         files = tracked_files(args.root)
-        baseline = load_baseline(args.baseline)
+        baseline = load_baseline(args.baseline) + load_public_documents(args.public_documents)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"repo-hygiene: cannot run: {exc}", file=sys.stderr)
         return 2
@@ -166,13 +199,13 @@ def main(argv: list[str] | None = None) -> int:
     for item in new:
         print(f"FAIL  {item.render()}")
     for entry in stale:
-        print(f"FAIL  stale baseline entry (no longer tracked or no longer matching): {entry}")
+        print(f"FAIL  stale exception (no longer tracked or no longer matching): {entry}")
     if args.all:
         for item in accepted:
             print(f"KNOWN {item.render()}")
     print(
         f"repo-hygiene: {len(files)} tracked files, {len(new)} new finding(s), "
-        f"{len(accepted)} baselined, {len(stale)} stale baseline entr{'y' if len(stale) == 1 else 'ies'}"
+        f"{len(accepted)} baselined, {len(stale)} stale exception(s)"
     )
     return 1 if new or stale else 0
 
