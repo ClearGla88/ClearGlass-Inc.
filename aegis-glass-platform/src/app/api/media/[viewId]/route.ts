@@ -18,7 +18,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ view
   if (!UUID_RE.test(viewId)) return json({ error: "not_found" }, 404);
   const sessionId = sessionIdFrom(request, rt);
   if (!sessionId) return json({ error: "session_required" }, 401);
-  if (rateLimited(`media:${sessionId}`, 90)) return tooMany();
+  if (await rateLimited(rt, "media", sessionId, 90)) return tooMany();
 
   const r = await rt.service.serveMedia(sessionId, viewId, request.headers.get(CAPABILITY_HEADER));
   if (!r.ok) return refusal(r);

@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ view
   const { viewId } = await params;
   if (!UUID_RE.test(viewId)) return json({ error: "not_found" }, 404);
   const sessionId = sessionIdFrom(request, rt);
-  if (sessionId && rateLimited(`status:${sessionId}`, 120)) return tooMany();
+  if (sessionId && (await rateLimited(rt, "status", sessionId, 120))) return tooMany();
   const r = await rt.service.viewStatus(sessionId, viewId);
   return r.ok ? json({ active: r.active, reason: r.reason }) : refusal(r);
 }

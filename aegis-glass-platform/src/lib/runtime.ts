@@ -7,6 +7,7 @@ import { FsBlobStore, type BlobStore } from "./blobstore";
 import { LocalKeyWrapper } from "./envelope";
 import { AegisService } from "./service";
 import { seedDemo } from "./demo";
+import { OidcClient } from "./oidc";
 
 // Process-wide composition root. Route handlers call getRuntime(); tests build
 // their own runtime with createRuntime() and install it with setRuntime().
@@ -19,7 +20,7 @@ export interface Runtime {
   service: AegisService;
 }
 
-export async function createRuntime(config: AegisConfig, opts: { blobRoot?: string; seed?: boolean } = {}): Promise<Runtime> {
+export async function createRuntime(config: AegisConfig, opts: { blobRoot?: string; seed?: boolean; oidc?: OidcClient | null } = {}): Promise<Runtime> {
   let db: Database;
   if (config.databaseUrl) {
     db = openPostgres(config.databaseUrl);
@@ -29,12 +30,30 @@ export async function createRuntime(config: AegisConfig, opts: { blobRoot?: stri
   }
   const store = new AegisStore(db);
   await store.migrate(config.migrationsDir);
-  const blobRoot = opts.blobRoot ?? join(config.dataDir ?? "/tmp/aegis-glass", "blobs");
+  // Production names its blob directory explicitly (config refuses to start otherwise).
+  const blobRoot = opts.blobRoot ?? config.blobDir ?? join(config.dataDir ?? "/tmp/aegis-glass", "blobs");
   const blobs = new FsBlobStore(blobRoot);
   const wrapper = new LocalKeyWrapper(config.keys.keks, config.keys.activeKekId);
-  const service = new AegisService({ config, store, blobs, wrapper });
+  const oidc = opts.oidc !== undefined ? opts.oidc : config.oidc ? new OidcClient(config.oidc) : null;
+  const service = new AegisService({ config, store, blobs, wrapper, oidc });
+  await service.ensureOidcTenant();
   if (opts.seed ?? (config.env !== "production" && config.devLogin)) await seedDemo(service, config);
+  if (config.maintenanceIntervalSeconds) scheduleMaintenance(service, config.maintenanceIntervalSeconds);
   return { config, db, store, blobs, service };
+}
+
+/**
+ * Runs retention once a minute after start, then on the configured interval.
+ * Every instance runs it; the deletes are idempotent. Errors are logged
+ * without detail that could carry personal data, and never stop the server.
+ */
+function scheduleMaintenance(service: AegisService, intervalSeconds: number) {
+  const run = () =>
+    void service.runMaintenance().catch((err: unknown) => {
+      console.error("aegis: maintenance run failed:", err instanceof Error ? err.name : "unknown error");
+    });
+  setTimeout(run, 60_000).unref();
+  setInterval(run, intervalSeconds * 1000).unref();
 }
 
 const GLOBAL_KEY = Symbol.for("aegis-glass.runtime");

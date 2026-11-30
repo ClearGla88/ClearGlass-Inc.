@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request, rt)) return forbiddenOrigin();
   const sessionId = sessionIdFrom(request, rt);
   if (!sessionId) return json({ error: "session_required" }, 401);
-  if (rateLimited(`upload:${sessionId}`, 20)) return tooMany();
+  if (await rateLimited(rt, "upload", sessionId, 20)) return tooMany();
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > MAX_UPLOAD_BYTES + 64 * 1024) return json({ error: "payload_too_large" }, 413);
 

@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ass
   const sessionId = sessionIdFrom(request, rt);
   if (!sessionId) return json({ error: "session_required" }, 401);
   // Generous enough for people, low enough that bulk scraping trips risk first and the limiter second.
-  if (rateLimited(`view:${sessionId}`, 90)) return tooMany();
+  if (await rateLimited(rt, "view", sessionId, 90)) return tooMany();
   const parsed = Body.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
 

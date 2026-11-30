@@ -42,8 +42,17 @@ class _GitRepo:
         path.write_text(json.dumps({"exceptions": entries}), encoding="utf-8")
         return path
 
-    def run(self, baseline: Path | None = None) -> int:
-        args = ["--root", str(self.root), "--baseline", str(baseline or self.root / "absent.json")]
+    def public_documents(self, entries: list[dict[str, str]]) -> Path:
+        path = self.root / "public_documents.json"
+        path.write_text(json.dumps({"documents": entries}), encoding="utf-8")
+        return path
+
+    def run(self, baseline: Path | None = None, public_documents: Path | None = None) -> int:
+        args = [
+            "--root", str(self.root),
+            "--baseline", str(baseline or self.root / "absent.json"),
+            "--public-documents", str(public_documents or self.root / "absent-docs.json"),
+        ]
         return repo_hygiene.main(args)
 
     def close(self) -> None:
@@ -76,6 +85,35 @@ class RepoHygieneTests(unittest.TestCase):
                 self.assertEqual([f.rule for f in repo_hygiene.path_findings(name)], [rule])
         self.assertEqual(repo_hygiene.path_findings(".env.growth.example"), [])
         self.assertEqual(repo_hygiene.path_findings("src/main.rs"), [])
+
+    def test_office_documents_are_flagged(self):
+        # Regression: personal .docx uploads passed CI twice, because the content
+        # rules cannot read inside office files. They now need an explicit listing.
+        for name in ("Statement.docx", "plan.DOCX", "old.doc", "sheet.xlsx", "deck.pptx", "letter.pdf", "notes.odt", "memo.rtf"):
+            with self.subTest(name=name):
+                self.assertEqual([f.rule for f in repo_hygiene.path_findings(name)], ["office-document"])
+        for name in ("index.html", "README.md", "logo.png", "docx-guide.html"):
+            with self.subTest(name=name):
+                self.assertEqual(repo_hygiene.path_findings(name), [])
+
+    def test_unlisted_office_document_fails(self):
+        repo = self.make_repo({"index.html": "<p>ok</p>", "plan.docx": b"PK\x03\x04"})
+        self.assertEqual(repo.run(), 1)
+
+    def test_listed_office_document_passes(self):
+        repo = self.make_repo({"brochure.pdf": b"%PDF-1.7"})
+        docs = repo.public_documents([{"path": "brochure.pdf", "reason": "Public product brochure"}])
+        self.assertEqual(repo.run(public_documents=docs), 0)
+
+    def test_stale_public_document_entry_fails(self):
+        repo = self.make_repo({"index.html": "<p>ok</p>"})
+        docs = repo.public_documents([{"path": "gone.docx", "reason": "was public"}])
+        self.assertEqual(repo.run(public_documents=docs), 1)
+
+    def test_public_document_entry_requires_a_reason(self):
+        repo = self.make_repo({"brochure.pdf": b"%PDF-1.7"})
+        docs = repo.public_documents([{"path": "brochure.pdf", "reason": ""}])
+        self.assertEqual(repo.run(public_documents=docs), 2)
 
     def test_credential_is_reported_without_its_value(self):
         token = _fake_github_token()

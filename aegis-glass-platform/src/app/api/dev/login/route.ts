@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getRuntime } from "@/lib/runtime";
-import { forbiddenOrigin, json, rateLimited, sameOrigin, tooMany } from "@/lib/http";
+import { clientAddress, forbiddenOrigin, json, rateLimited, sameOrigin, tooMany } from "@/lib/http";
 import { PERSONAS } from "@/lib/demo";
 import { sealSessionId, sessionCookie } from "@/lib/session";
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const rt = await getRuntime();
   if (rt.config.env === "production" || !rt.config.devLogin) return json({ error: "not_found" }, 404);
   if (!sameOrigin(request, rt)) return forbiddenOrigin();
-  if (rateLimited(`dev-login:${request.headers.get("x-forwarded-for") ?? "local"}`, 30)) return tooMany();
+  if (await rateLimited(rt, "dev-login", clientAddress(request), 30)) return tooMany();
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
   const p = PERSONAS.find((x) => x.key === parsed.data.persona);
