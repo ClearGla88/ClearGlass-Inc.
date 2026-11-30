@@ -41,5 +41,15 @@
   "audit": {
     "max_log_bytes": 67108864,
     "max_findings_per_record": 200
+  },
+  "checkpoint": {
+    "witness": {
+      "enabled": false,
+      "command": [],
+      "timeout_seconds": 30,
+      "submit_on_scan": true,
+      "max_age_seconds": 86400,
+      "host_label": ""
+    }
   }
 }
