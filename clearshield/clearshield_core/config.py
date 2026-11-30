@@ -33,6 +33,8 @@ DEFAULTS: dict[str, Any] = {
         "journal_timeout_seconds": 30,
         "record_invalid_usernames": False,
         "max_tracked_sources": 10000,
+        "max_lateness_seconds": 3600,
+        "future_tolerance_seconds": 300,
     },
     "listeners": {
         "enabled": True,
@@ -69,6 +71,8 @@ _NUMERIC_RULES: dict[tuple[str, ...], tuple[type | tuple[type, ...], float, floa
     ("auth", "max_bytes_per_scan"): (int, 1024, 1 << 34),
     ("auth", "journal_timeout_seconds"): (int, 1, 3600),
     ("auth", "max_tracked_sources"): (int, 1, 1_000_000),
+    ("auth", "max_lateness_seconds"): (int, 0, 30 * 86400),
+    ("auth", "future_tolerance_seconds"): (int, 0, 86400),
     ("listeners", "attribution_time_budget_seconds"): ((int, float), 0.1, 300),
     ("audio", "window_ms"): (int, 10, 60_000),
     ("audio", "sustained_dbfs"): ((int, float), -200, 0),

@@ -14,7 +14,9 @@
     "max_bytes_per_scan": 52428800,
     "journal_timeout_seconds": 30,
     "record_invalid_usernames": false,
-    "max_tracked_sources": 10000
+    "max_tracked_sources": 10000,
+    "max_lateness_seconds": 3600,
+    "future_tolerance_seconds": 300
   },
   "listeners": {
     "enabled": true,

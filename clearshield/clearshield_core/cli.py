@@ -331,10 +331,12 @@ def cmd_scan(args: argparse.Namespace) -> int:
         if cfg["auth"]["enabled"] and not args.no_auth:
             auth_state = s.state["auth"]
             events, cursors, statuses = authlog.gather(cfg["auth"], auth_state["cursors"], now)
-            found = authlog.analyze(events, auth_state, cfg["auth"], now) + authlog.source_findings(statuses)
+            analysis: dict = {}
+            found = (authlog.analyze(events, auth_state, cfg["auth"], now, stats=analysis)
+                     + authlog.source_findings(statuses))
             auth_state["cursors"] = cursors
             findings += found
-            layers["auth"] = {"sources": statuses, "events": len(events)}
+            layers["auth"] = {"sources": statuses, "events": len(events), "analysis": analysis}
 
         try:
             log_size = os.path.getsize(audit.log_path(s.state_dir))
