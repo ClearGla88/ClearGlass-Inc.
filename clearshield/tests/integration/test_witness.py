@@ -86,6 +86,11 @@ def test_each_scan_is_witnessed_and_later_records_are_labelled_unanchored(witnes
         in out
 
 
+def test_scan_output_says_exactly_what_left_the_host(witnessed, run):
+    code, out, _ = run("scan")
+    assert "sent one checkpoint statement" in out and "uploaded nothing" not in out
+
+
 def test_without_a_witness_verify_says_nothing_is_independently_anchored(initialized, run):
     code, out, _ = run("verify")
     assert code == 0 and "independent anchoring" in out and "WARN" in out

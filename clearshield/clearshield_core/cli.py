@@ -41,6 +41,8 @@ from .report import (
 from .state import load_state, new_state_data, save_state, state_path
 
 DETECTION_NOTE = "Detection only: ClearShield blocked nothing, changed nothing it watches, and uploaded nothing."
+WITNESS_NOTE = ("Detection only: ClearShield blocked nothing and changed nothing it watches. It sent one checkpoint "
+                "statement (chain position and tag; no findings, paths or file data) to the configured witness.")
 STREAM_FACTORY = audio_live.open_sounddevice  # replaced in tests with a simulated stream
 WITNESS_TRANSPORT = witness.run_transport  # replaced in tests to simulate an unreachable witness
 _SEGMENT_NAME = re.compile(r"\Aaudit-(\d{6})\.jsonl\Z")
@@ -470,7 +472,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
     summary = ", ".join(f"{k} {v}" for k, v in counts.items() if v)
     lines.append(f"Findings: {summary or 'none'}" + (f" ({hidden} info hidden; --verbose shows them)" if hidden else ""))
     lines += render_findings(shown)
-    lines.append(DETECTION_NOTE)
+    lines.append(WITNESS_NOTE if layers["anchoring"]["status"] in ("witnessed", "rejected", "submission_failed")
+                 else DETECTION_NOTE)
     emit_lines(lines)
     return code
 
@@ -805,8 +808,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
         lines += [f"  {c['check']:<{width}} {'FAIL' if not c['ok'] else 'WARN' if c.get('warning') else 'ok '}  "
                   f"{sanitize(c['detail'], 300)}" for c in checks]
         lines.append("Result: PASS" if passed else "Result: FAIL")
-        lines.append("Tamper-evident, not tamper-proof: anyone holding the key can rewrite history, and "
-                     "removal of the newest records is caught only by an off-host checkpoint.")
+        lines.append("Tamper-evident, not tamper-proof: anyone holding the key can rewrite history here. Only a "
+                     "witness or an off-host checkpoint can show that newer records were removed or changed.")
         emit_lines(lines)
     return EXIT_OK if passed else EXIT_INTEGRITY
 
