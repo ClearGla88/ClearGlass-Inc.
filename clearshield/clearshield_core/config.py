@@ -60,6 +60,8 @@ DEFAULTS: dict[str, Any] = {
     "audit": {
         "max_log_bytes": 64 * 1024 * 1024,
         "max_findings_per_record": 200,
+        "max_total_bytes": 1024 * 1024 * 1024,
+        "min_free_bytes": 64 * 1024 * 1024,
     },
     "checkpoint": {
         "witness": {
@@ -96,6 +98,8 @@ _NUMERIC_RULES: dict[tuple[str, ...], tuple[type | tuple[type, ...], float, floa
     ("audio", "live", "channels"): (int, 1, 8),
     ("audit", "max_log_bytes"): (int, 4096, 1 << 40),
     ("audit", "max_findings_per_record"): (int, 1, 100_000),
+    ("audit", "max_total_bytes"): (int, 4096, 1 << 44),
+    ("audit", "min_free_bytes"): (int, 0, 1 << 40),
     ("checkpoint", "witness", "timeout_seconds"): (int, 1, 600),
     ("checkpoint", "witness", "max_age_seconds"): (int, 60, 30 * 86400),
 }

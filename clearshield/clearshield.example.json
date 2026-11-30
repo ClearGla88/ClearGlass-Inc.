@@ -40,7 +40,9 @@
   },
   "audit": {
     "max_log_bytes": 67108864,
-    "max_findings_per_record": 200
+    "max_findings_per_record": 200,
+    "max_total_bytes": 1073741824,
+    "min_free_bytes": 67108864
   },
   "checkpoint": {
     "witness": {

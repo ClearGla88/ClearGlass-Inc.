@@ -195,6 +195,7 @@ def _submit_head(s: "Session") -> tuple[dict, dict | None, str | None]:
     wcfg = s.cfg["checkpoint"]["witness"]
     ws = _host_witness(s)
     s.record("witness_statement", {"stream": ws["stream"]})
+    s.save()  # crash recovery accepts a log at most one record ahead of state; the submission can be slow
     statement = witness.make_statement(ws["stream"], s.log.head, wcfg["host_label"], audit.utc_now())
     receipt, error = witness.submit(statement, wcfg["command"], wcfg["timeout_seconds"], WITNESS_TRANSPORT)
     ws["last_attempt_at"] = statement["issued_at"]
@@ -425,6 +426,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
             findings.append({"layer": "audit", "kind": "audit_log_large", "severity": "low",
                              "path": audit.log_path(s.state_dir),
                              "detail": {"bytes": log_size, "note": "run 'rotate' to start a new segment"}})
+        findings += _storage_findings(s.state_dir, cfg["audit"], log_size)
 
         findings = sort_findings(findings)
         cap = cfg["audit"]["max_findings_per_record"]
@@ -432,6 +434,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         s.record("scan", {"counts": counts, "findings": findings[:cap],
                           "findings_truncated": len(findings) > cap, "layers": layers,
                           "baseline_id": base["id"]})
+        s.save()  # before any further record: the log may be at most one record ahead of state
         receipt = error = None
         wcfg = cfg["checkpoint"]["witness"]
         if wcfg["enabled"] and wcfg["submit_on_scan"]:
@@ -469,6 +472,28 @@ def cmd_scan(args: argparse.Namespace) -> int:
     lines.append(DETECTION_NOTE)
     emit_lines(lines)
     return code
+
+
+def _storage_findings(sd: str, acfg: dict, log_size: int) -> list[dict]:
+    """Bounded storage is enforced by alerting, never by deleting evidence on ClearShield's own initiative."""
+    out: list[dict] = []
+    total = log_size + sum(os.path.getsize(p) for p in _archived_segments(sd).values() if os.path.isfile(p))
+    if total > acfg["max_total_bytes"]:
+        out.append({"layer": "audit", "kind": "audit_storage_limit_reached", "severity": "medium", "path": sd,
+                    "detail": {"bytes": total, "limit": acfg["max_total_bytes"],
+                               "note": "ClearShield never deletes audit history by itself; review and 'purge' "
+                                       "archived segments that are no longer needed"}})
+    try:
+        vfs = os.statvfs(sd)
+        free = vfs.f_bavail * vfs.f_frsize
+    except OSError:
+        free = None
+    if free is not None and free < acfg["min_free_bytes"]:
+        out.append({"layer": "audit", "kind": "audit_low_disk_space", "severity": "medium", "path": sd,
+                    "detail": {"free_bytes": free, "minimum": acfg["min_free_bytes"],
+                               "note": "a full disk interrupts audit writes; an interrupted write is repaired "
+                                       "with 'recover', which keeps the damaged bytes in quarantine/"}})
+    return out
 
 
 def _archived_segments(sd: str) -> dict[int, str]:
@@ -896,6 +921,87 @@ def cmd_purge(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+MAX_RECOVER_BYTES = 1 << 40
+
+
+def cmd_recover(args: argparse.Namespace) -> int:
+    """Authenticated repair of an interrupted append (a partial final line).
+
+    Automatic crash recovery covers only a log one complete record ahead of
+    state. A partial final line needs a person: this command checks that every
+    complete record verifies and ends at the state head, copies the whole
+    segment to quarantine/ first, removes only the incomplete tail, and records
+    what it removed in the chain. It changes nothing when any check fails.
+    """
+    sd = args.state_dir
+    fsutil.check_private_dir(sd)
+    with fsutil.StateLock(sd):
+        keyring = audit.load_keyring(sd, repair=True)
+        state = load_state(sd, keyring)
+        path = audit.log_path(sd)
+        raw = fsutil.read_private_file(path, MAX_RECOVER_BYTES)
+        cut = raw.rfind(b"\n") + 1
+        fragment = raw[cut:]
+        if not fragment:
+            if args.json:
+                emit_json({"recovered": False, "reason": "the active segment ends with a complete record"})
+            else:
+                emit_lines(["Nothing to recover: the active segment ends with a complete record."])
+            return EXIT_OK
+        head = state["audit_head"]
+        result = audit.verify_file(path, keyring, data=raw[:cut])
+        problems: list[str] = []
+        if not result["ok"]:
+            problems.append(f"the complete records do not verify (line {result['error']['line']}: "
+                            f"{result['error']['reason']})")
+        else:
+            last = result["last"]
+            at_head = last["seq"] == head["seq"] and last["tag"] == head["tag"]
+            one_ahead = last["seq"] == head["seq"] + 1 and last["prev"] == head["tag"]
+            if not (at_head or one_ahead):
+                problems.append(f"the last complete record (seq {last['seq']}) does not match the state head "
+                                f"(seq {head['seq']})")
+            if last["kid"] != keyring.active_kid:
+                problems.append("the last complete record is not signed with the active key")
+        if len(fragment) > audit.MAX_LINE_BYTES:
+            problems.append("the incomplete tail is longer than any record can be")
+        if problems:
+            raise IntegrityFailure("refusing to recover: " + "; ".join(problems) + ". Nothing was changed. "
+                                   "Preserve a copy of the state directory and investigate with 'verify --all'.")
+        tail_sha = hashlib.sha256(fragment).hexdigest()
+        if not args.json:
+            emit_lines([f"The active segment ends with {len(fragment)} byte(s) that do not form a record "
+                        f"(sha256 {tail_sha[:16]}...). Every complete record verifies and ends at the state head.",
+                        "The whole segment will be copied to quarantine/ before the tail is removed."])
+        _confirm(args, "RECOVER", "remove the incomplete tail")
+        qdir = os.path.join(sd, "quarantine")
+        fsutil.make_private_dir(qdir)
+        stamp = _now().strftime("%Y%m%dT%H%M%SZ")
+        qname = f"audit-{head['segment']:06d}-{stamp}-before-recover.jsonl"
+        fsutil.create_exclusive(os.path.join(qdir, qname), raw, 0o600)
+        fd = os.open(path, os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        try:
+            fsutil.check_private_file_stat(path, os.fstat(fd))
+            os.ftruncate(fd, cut)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        log = audit.AuditLog(sd, keyring, audit.head_of(result["last"], head["segment"]))
+        log.append("partial_write_recovered", {
+            "removed_bytes": len(fragment), "removed_sha256": tail_sha,
+            "segment_sha256_before": hashlib.sha256(raw).hexdigest(), "quarantine": f"quarantine/{qname}",
+            "uid": os.geteuid()})
+        state["audit_head"] = log.head
+        save_state(sd, keyring, state)
+    if args.json:
+        emit_json({"recovered": True, "removed_bytes": len(fragment), "removed_sha256": tail_sha,
+                   "quarantine": os.path.join(qdir, qname)})
+    else:
+        emit_lines([f"Removed the incomplete tail; the original segment is kept at {os.path.join(qdir, qname)}.",
+                    "The removal is recorded in the audit chain (partial_write_recovered). Run 'verify --all'."])
+    return EXIT_OK
+
+
 def _audio_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     full = copy.deepcopy(cfg)
     for attr, key in (("window_ms", "window_ms"), ("sustained_dbfs", "sustained_dbfs"),
@@ -1117,6 +1223,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--before-segment", type=int, required=True, metavar="N")
     p.add_argument("--yes", action="store_true")
     p.set_defaults(func=cmd_purge)
+
+    p = sub.add_parser("recover", parents=[common],
+                       help="repair an interrupted write: quarantine the segment, remove only its partial last line")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_recover)
 
     p = sub.add_parser("audio-wav", parents=[common], help="analyse digital levels in a WAV file")
     p.add_argument("--wav", required=True, metavar="FILE")
