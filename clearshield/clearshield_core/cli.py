@@ -406,7 +406,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
             findings += found
             layers["listeners"] = {"count": len(current_l["listeners"]), "sources": current_l["sources"],
                                    "attribution": current_l["attribution"],
-                                   "malformed_lines": current_l["malformed_lines"]}
+                                   "malformed_lines": current_l["malformed_lines"],
+                                   "namespace": current_l["namespace"]}
 
         if cfg["auth"]["enabled"] and not args.no_auth:
             auth_state = s.state["auth"]
