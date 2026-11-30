@@ -142,7 +142,9 @@ describe("canonical JSON and configuration", () => {
   });
   it("fails closed in production, naming what is missing", () => {
     const k = () => randomKey().toString("base64url");
-    const prod: Record<string, string> = { AEGIS_ENV: "production", AEGIS_APP_ORIGIN: "https://vault.example.com", AEGIS_DATABASE_URL: "postgres://db/aegis" };
+    const prod: Record<string, string> = { AEGIS_ENV: "production", AEGIS_APP_ORIGIN: "https://vault.example.com", AEGIS_DATABASE_URL: "postgres://db/aegis", AEGIS_BLOB_DIR: "/srv/aegis/blobs" };
+    expect(() => loadConfig({ ...prod, AEGIS_BLOB_DIR: "" })).toThrow(/AEGIS_BLOB_DIR is required/);
+    expect(() => loadConfig({ ...prod, AEGIS_BLOB_DIR: "/tmp/blobs" })).toThrow(/not \/tmp/);
     expect(() => loadConfig(prod)).toThrow(/AEGIS_CAPABILITY_KEY is required/);
     expect(() => loadConfig({ ...prod, AEGIS_APP_ORIGIN: "http://vault.example.com" })).toThrow(/https origin/);
     expect(() => loadConfig({ ...prod, AEGIS_DEV_LOGIN: "1" })).toThrow(/AEGIS_DEV_LOGIN/);
@@ -152,7 +154,34 @@ describe("canonical JSON and configuration", () => {
     expect(() => loadConfig({ ...prod, ...keys, AEGIS_TRACE_KEY: k() })).toThrow(/AEGIS_SIGNING_JWK is required/);
     const { privateKey } = generateKeyPairSync("ed25519");
     const jwk = Buffer.from(JSON.stringify(privateKey.export({ format: "jwk" }))).toString("base64url");
-    expect(() => loadConfig({ ...prod, ...keys, AEGIS_TRACE_KEY: k(), AEGIS_SIGNING_JWK: jwk })).toThrow(ConfigError);
-    expect(() => loadConfig({ ...prod, ...keys, AEGIS_TRACE_KEY: k(), AEGIS_SIGNING_JWK: jwk })).toThrow(/BLOCKED: production sign-in needs an OIDC/);
+    const signed = { ...prod, ...keys, AEGIS_TRACE_KEY: k(), AEGIS_SIGNING_JWK: jwk };
+    expect(() => loadConfig(signed)).toThrow(ConfigError);
+    // The risk mode is a rollout decision, so production has no default for it.
+    expect(() => loadConfig(signed)).toThrow(/AEGIS_RISK_MODE is required/);
+    expect(() => loadConfig({ ...signed, AEGIS_RISK_MODE: "lenient" })).toThrow(/AEGIS_RISK_MODE must be/);
+    // Sign-in must come from an identity provider; there is no development login in production.
+    expect(() => loadConfig({ ...signed, AEGIS_RISK_MODE: "observe" })).toThrow(/AEGIS_OIDC_ISSUER is required in production/);
+    const oidc = { AEGIS_RISK_MODE: "observe", AEGIS_OIDC_ISSUER: "https://login.example.com", AEGIS_OIDC_CLIENT_ID: "aegis", AEGIS_OIDC_CLIENT_SECRET: "s3cret", AEGIS_OIDC_TENANT_ID: "6f1d2c3b-0000-4000-8000-00000000c001", AEGIS_OIDC_ROLE_MAP: "aegis-members=member, aegis-investigators=investigator" };
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_OIDC_ISSUER: "http://login.example.com" })).toThrow(/https URL/);
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_OIDC_ISSUER: "http://127.0.0.1:9000" })).toThrow(/https URL/);
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_OIDC_CLIENT_SECRET: "" })).toThrow(/AEGIS_OIDC_CLIENT_SECRET is required/);
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_OIDC_ROLE_MAP: "" })).toThrow(/AEGIS_OIDC_ROLE_MAP is required/);
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_OIDC_ROLE_MAP: "everyone=superuser" })).toThrow(/role one of/);
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_HONEY_ASSETS: "yes" })).toThrow(/AEGIS_HONEY_ASSETS must be/);
+
+    const cfg = loadConfig({ ...signed, ...oidc });
+    expect(cfg).toMatchObject({ env: "production", devLogin: false, riskMode: "observe", ephemeralKeys: false, blobDir: "/srv/aegis/blobs" });
+    // Controls awaiting legal or privacy approval stay off until someone turns them on.
+    expect(cfg.gates).toEqual({ honeyAssets: false, clientSignals: false });
+    expect(cfg.oidc?.redirectUri).toBe("https://vault.example.com/api/auth/callback");
+    expect([...(cfg.oidc?.roleMap ?? new Map())]).toEqual([["aegis-members", "member"], ["aegis-investigators", "investigator"]]);
+    expect(cfg.oidc?.allowInsecureIssuer).toBe(false);
+    expect(cfg.keys.verificationKeys.has("sig-1")).toBe(true);
+    expect(loadConfig({ ...signed, ...oidc, AEGIS_HONEY_ASSETS: "enabled", AEGIS_CLIENT_SIGNALS: "enabled" }).gates).toEqual({ honeyAssets: true, clientSignals: true });
+    // Rotation: a retired KEK stays available for unwrapping, and must not repeat the active id.
+    const rotated = loadConfig({ ...signed, ...oidc, AEGIS_KEK_RETIRED: `kek-0=${k()}` });
+    expect([...rotated.keys.keks.keys()].sort()).toEqual(["kek-0", "kek-1"]);
+    expect(rotated.keys.activeKekId).toBe("kek-1");
+    expect(() => loadConfig({ ...signed, ...oidc, AEGIS_KEK_RETIRED: `kek-1=${k()}` })).toThrow(/must not contain the active/);
   });
 });

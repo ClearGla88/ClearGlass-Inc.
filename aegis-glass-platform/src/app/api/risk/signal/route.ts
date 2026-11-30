@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request, rt)) return forbiddenOrigin();
   const sessionId = sessionIdFrom(request, rt);
   if (!sessionId) return json({ error: "session_required" }, 401);
-  if (rateLimited(`signal:${sessionId}`, 60)) return tooMany();
+  if (await rateLimited(rt, "signal", sessionId, 60)) return tooMany();
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
   const r = await rt.service.recordClientSignal(sessionId, parsed.data.viewId, parsed.data.kind);

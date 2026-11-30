@@ -34,6 +34,8 @@ export interface ClassificationPolicy {
   freshAuthAtElevatedRiskSeconds: number | null;
   /** Lifetime of a single-use media capability. */
   capabilityTtlSeconds: number;
+  /** How long a served preview may stay on screen before the viewer clears it. Halved at HIGH risk. */
+  displayTtlSeconds: number;
   /** Baseline visible watermark. Risk can raise it, never lower it. */
   watermark: WatermarkDensity;
   /** Grants must name a purpose, and the request must state the same purpose. */
@@ -53,6 +55,7 @@ export const CLASSIFICATION_POLICY: Readonly<Record<Classification, Classificati
     maxRisk: "HIGH",
     freshAuthAtElevatedRiskSeconds: null,
     capabilityTtlSeconds: 300,
+    displayTtlSeconds: 3600,
     watermark: "none",
     requirePurpose: false,
     exportAllowed: true,
@@ -64,6 +67,7 @@ export const CLASSIFICATION_POLICY: Readonly<Record<Classification, Classificati
     maxRisk: "HIGH",
     freshAuthAtElevatedRiskSeconds: null,
     capabilityTtlSeconds: 180,
+    displayTtlSeconds: 1800,
     watermark: "light",
     requirePurpose: false,
     exportAllowed: true,
@@ -75,6 +79,7 @@ export const CLASSIFICATION_POLICY: Readonly<Record<Classification, Classificati
     maxRisk: "HIGH",
     freshAuthAtElevatedRiskSeconds: 10 * 60,
     capabilityTtlSeconds: 120,
+    displayTtlSeconds: 900,
     watermark: "standard",
     requirePurpose: false,
     exportAllowed: true,
@@ -86,6 +91,7 @@ export const CLASSIFICATION_POLICY: Readonly<Record<Classification, Classificati
     maxRisk: "GUARDED",
     freshAuthAtElevatedRiskSeconds: 10 * 60,
     capabilityTtlSeconds: 90,
+    displayTtlSeconds: 600,
     watermark: "standard",
     requirePurpose: true,
     exportAllowed: false,
@@ -97,6 +103,7 @@ export const CLASSIFICATION_POLICY: Readonly<Record<Classification, Classificati
     maxRisk: "GUARDED",
     freshAuthAtElevatedRiskSeconds: 5 * 60,
     capabilityTtlSeconds: 60,
+    displayTtlSeconds: 300,
     watermark: "dense",
     requirePurpose: true,
     exportAllowed: false,

@@ -5,9 +5,12 @@ import type { KeyObject } from "node:crypto";
 //
 // Each event's hash covers its content and the previous event's hash, so
 // changing, inserting, or removing any past event breaks every link after it.
-// Periodic checkpoints sign the chain head with Ed25519, which stops someone
-// with database write access from silently rebuilding the whole chain.
-// The database also refuses UPDATE, DELETE, and TRUNCATE on the event table.
+// Every CHECKPOINT_EVERY-th event is signed with Ed25519 in the same
+// transaction that writes it, and verification requires every one of those
+// checkpoints, so someone with database write access cannot rebuild the chain
+// or delete checkpoints without the signing key. A signed anchor exported to
+// storage outside the database also catches truncation of the newest events.
+// The database refuses UPDATE, DELETE, and TRUNCATE on the event table.
 
 export const GENESIS_HASH = "0".repeat(64);
 export const CHECKPOINT_EVERY = 50;
@@ -17,6 +20,9 @@ export const AUDIT_EVENT_TYPES = [
   "auth.session_revoked",
   "auth.session_paused",
   "auth.step_up_required",
+  "auth.login_failed",
+  "auth.identity_provisioned",
+  "auth.roles_changed",
   "authz.deny",
   "asset.registered",
   "asset.revoked",
@@ -26,11 +32,17 @@ export const AUDIT_EVENT_TYPES = [
   "view.started",
   "risk.signal_recorded",
   "risk.state_changed",
+  "risk.response_suppressed",
   "honey.accessed",
   "incident.opened",
+  "incident.listed",
+  "incident.viewed",
+  "incident.transitioned",
   "leak.intake_submitted",
   "leak.trace_resolved",
   "audit.verified",
+  "audit.anchor_exported",
+  "maintenance.completed",
 ] as const;
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];
 
@@ -79,7 +91,11 @@ export interface Checkpoint {
 
 // Keys that must never reach the audit store. Values are replaced, not hashed:
 // the audit log is for decisions, not for re-identifying people.
-const REDACT = new Set(["email", "ip", "ipaddress", "password", "secret", "cookie", "authorization", "capability", "capabilitytoken", "sessiontoken"]);
+const REDACT = new Set([
+  "email", "ip", "ipaddress", "password", "secret", "cookie", "authorization", "capability", "capabilitytoken", "sessiontoken",
+  // OIDC material: never evidence, always a credential or a replayable value.
+  "code", "state", "nonce", "codeverifier", "idtoken", "accesstoken", "refreshtoken", "clientsecret",
+]);
 
 export function redact(data: Record<string, unknown> | undefined): Record<string, unknown> {
   if (!data) return {};
@@ -122,11 +138,33 @@ export function signCheckpoint(key: SigningKeyPair, seq: number, hash: string, t
 }
 
 export type ChainVerification =
-  | { ok: true; events: number; checkpoints: number; headSeq: number; headHash: string }
+  | { ok: true; events: number; checkpoints: number; headSeq: number; headHash: string; anchorSeq: number | null }
   | { ok: false; failedAtSeq: number; reason: string };
 
-/** Replays the whole chain. Events must be in seq order starting at 1. */
-export function verifyChain(events: readonly AuditEvent[], checkpoints: readonly Checkpoint[], publicKey: KeyObject): ChainVerification {
+/** Public key for a key id, or null when the id is unknown. Retired keys stay resolvable for old checkpoints. */
+export type KeyResolver = (keyId: string) => KeyObject | null;
+
+export const verifyCheckpointSignature = (keyFor: KeyResolver, cp: Checkpoint): boolean => {
+  const key = keyFor(cp.keyId);
+  return key !== null && verifyBytes(key, checkpointBytes(cp.seq, cp.hash, cp.ts), cp.signature);
+};
+
+/**
+ * Replays the whole chain. Events must be in seq order starting at 1.
+ *
+ * Fails when any link or hash is wrong, when a stored checkpoint does not match
+ * or does not verify, when a required checkpoint (every `checkpointEvery`
+ * events) is missing, or when a supplied external anchor does not verify, is
+ * beyond the chain head (the newest events were removed), or disagrees with
+ * the chain.
+ */
+export function verifyChain(
+  events: readonly AuditEvent[],
+  checkpoints: readonly Checkpoint[],
+  keyFor: KeyResolver,
+  opts: { checkpointEvery?: number; anchor?: Checkpoint | null } = {},
+): ChainVerification {
+  const every = opts.checkpointEvery ?? CHECKPOINT_EVERY;
   let prev = GENESIS_HASH;
   const bySeq = new Map<number, string>();
   for (let i = 0; i < events.length; i++) {
@@ -140,10 +178,21 @@ export function verifyChain(events: readonly AuditEvent[], checkpoints: readonly
   }
   for (const cp of checkpoints) {
     if (bySeq.get(cp.seq) !== cp.hash) return { ok: false, failedAtSeq: cp.seq, reason: "checkpoint_mismatch" };
-    if (!verifyBytes(publicKey, checkpointBytes(cp.seq, cp.hash, cp.ts), cp.signature)) {
-      return { ok: false, failedAtSeq: cp.seq, reason: "checkpoint_signature_invalid" };
-    }
+    if (keyFor(cp.keyId) === null) return { ok: false, failedAtSeq: cp.seq, reason: "checkpoint_key_unknown" };
+    if (!verifyCheckpointSignature(keyFor, cp)) return { ok: false, failedAtSeq: cp.seq, reason: "checkpoint_signature_invalid" };
   }
   const last = events[events.length - 1];
-  return { ok: true, events: events.length, checkpoints: checkpoints.length, headSeq: last?.seq ?? 0, headHash: last?.hash ?? GENESIS_HASH };
+  const headSeq = last?.seq ?? 0;
+  const present = new Set(checkpoints.map((c) => c.seq));
+  for (let seq = every; seq <= headSeq; seq += every) {
+    if (!present.has(seq)) return { ok: false, failedAtSeq: seq, reason: "missing_checkpoint" };
+  }
+  const anchor = opts.anchor ?? null;
+  if (anchor) {
+    if (keyFor(anchor.keyId) === null) return { ok: false, failedAtSeq: anchor.seq, reason: "anchor_key_unknown" };
+    if (!verifyCheckpointSignature(keyFor, anchor)) return { ok: false, failedAtSeq: anchor.seq, reason: "anchor_signature_invalid" };
+    if (anchor.seq > headSeq) return { ok: false, failedAtSeq: anchor.seq, reason: "truncated_below_anchor" };
+    if (bySeq.get(anchor.seq) !== anchor.hash) return { ok: false, failedAtSeq: anchor.seq, reason: "anchor_mismatch" };
+  }
+  return { ok: true, events: events.length, checkpoints: checkpoints.length, headSeq, headHash: last?.hash ?? GENESIS_HASH, anchorSeq: anchor?.seq ?? null };
 }

@@ -27,7 +27,7 @@ afterAll(async () => {
   setRuntime(null);
   await rig.cleanup();
 });
-beforeEach(() => resetRateLimits());
+beforeEach(() => resetRateLimits(rig.rt));
 
 const req = (path: string, init: RequestInit & { cookie?: string } = {}) => {
   const headers = new Headers(init.headers);
