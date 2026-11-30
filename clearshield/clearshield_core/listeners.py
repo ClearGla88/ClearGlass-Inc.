@@ -10,7 +10,16 @@ little-endian machines. Decoding uses native order ("=I").
 
 Process attribution maps the socket inode to a PID by reading
 /proc/<pid>/fd/*. Reading another user's fd directory requires privilege; when
-it is denied the listener is still reported, marked ``unattributed``.
+it is denied the listener is still reported, marked ``unattributed``. A
+process that exits between the socket scan and the metadata read is marked
+``exited``, which is different from a socket no process holds.
+
+Coverage: /proc/net/tcp{,6} shows only the network namespace of the process
+reading it. Listeners inside other namespaces (containers, for example) are not
+listed; when attribution can read other processes, the number of processes in
+other namespaces is reported so the gap is visible. An IPv6 wildcard listener
+may also accept IPv4 unless the socket sets IPV6_V6ONLY, which /proc does not
+show; the system default (net.ipv6.bindv6only) is reported instead.
 """
 
 from __future__ import annotations
@@ -104,12 +113,28 @@ def _read_text(path: str, limit: int = 32 * 1024 * 1024) -> str:
     return data.decode("ascii", "replace")
 
 
+def _readlink(path: str) -> tuple[str | None, str | None]:
+    """(target, None) or (None, 'exited' | 'permission_denied' | error text)."""
+    try:
+        return os.readlink(path), None
+    except FileNotFoundError:
+        return None, "exited"
+    except PermissionError:
+        return None, "permission_denied"
+    except OSError as exc:
+        return None, exc.strerror or "error"
+
+
 def inode_owners(
     proc_root: str, wanted: set[int], budget_s: float, clock: Callable[[], float] = time.monotonic
 ) -> tuple[dict[int, list[int]], dict[str, Any]]:
-    """Map socket inodes to PIDs. Bounded by a time budget."""
+    """Map socket inodes to PIDs. Bounded by a time budget. Also counts readable
+    processes that live in another network namespace than the reader."""
     owners: dict[int, list[int]] = {}
-    stats = {"pids_scanned": 0, "pids_denied": 0, "partial": False}
+    stats: dict[str, Any] = {"pids_scanned": 0, "pids_denied": 0, "partial": False,
+                             "other_net_namespaces": 0, "pids_in_other_net_namespaces": 0}
+    own_ns, _ = _readlink(os.path.join(proc_root, "self", "ns", "net"))
+    other_ns: set[str] = set()
     deadline = clock() + budget_s
     try:
         entries = os.listdir(proc_root)
@@ -131,6 +156,10 @@ def inode_owners(
         except OSError:
             continue  # process exited
         stats["pids_scanned"] += 1
+        ns, _ = _readlink(os.path.join(proc_root, name, "ns", "net"))
+        if ns and own_ns and ns != own_ns:
+            other_ns.add(ns)
+            stats["pids_in_other_net_namespaces"] += 1
         for fd in fds:
             try:
                 target = os.readlink(os.path.join(fd_dir, fd))
@@ -141,21 +170,47 @@ def inode_owners(
                 inode = int(match.group(1))
                 if inode in wanted:
                     owners.setdefault(inode, []).append(int(name))
+    stats["other_net_namespaces"] = len(other_ns)
     return owners, stats
 
 
 def _proc_detail(proc_root: str, pid: int) -> dict[str, Any]:
     detail: dict[str, Any] = {"pid": pid, "exe": None, "comm": None}
-    try:
-        detail["exe"] = os.readlink(os.path.join(proc_root, str(pid), "exe"))
-    except OSError:
-        pass
+    detail["exe"], exe_error = _readlink(os.path.join(proc_root, str(pid), "exe"))
+    comm_error = None
     try:
         with open(os.path.join(proc_root, str(pid), "comm"), "rb") as fh:
             detail["comm"] = fh.read(64).decode("utf-8", "replace").strip()
-    except OSError:
-        pass
+    except FileNotFoundError:
+        comm_error = "exited"
+    except PermissionError:
+        comm_error = "permission_denied"
+    except OSError as exc:
+        comm_error = exc.strerror or "error"
+    if exe_error == "exited" and comm_error in ("exited", None) and detail["comm"] is None:
+        detail["state"] = "exited during attribution"
+    elif exe_error or comm_error:
+        detail["metadata_error"] = exe_error or comm_error
     return detail
+
+
+def _bindv6only(proc_root: str) -> str | None:
+    try:
+        with open(os.path.join(proc_root, "sys", "net", "ipv6", "bindv6only"), "rb") as fh:
+            value = fh.read(8).strip().decode("ascii", "replace")
+    except OSError:
+        return None
+    return value if value in ("0", "1") else None
+
+
+def _dual_stack_note(bindv6only: str | None) -> str:
+    if bindv6only == "0":
+        return ("possible: may also accept IPv4 unless the program set IPV6_V6ONLY, which /proc does not show "
+                "(system default net.ipv6.bindv6only=0)")
+    if bindv6only == "1":
+        return ("unlikely: the system default is IPv6-only (net.ipv6.bindv6only=1), but a program can override "
+                "it, and /proc does not show which")
+    return "unknown: IPV6_V6ONLY is not visible in /proc and the system default could not be read"
 
 
 def collect(proc_root: str = "/proc", attribute: bool = True, budget_s: float = 5.0) -> dict:
@@ -186,10 +241,17 @@ def collect(proc_root: str = "/proc", attribute: bool = True, budget_s: float = 
         entry.pop("inode", None)
 
     attribution: dict[str, Any] = {"enabled": attribute}
+    own_ns, _ = _readlink(os.path.join(proc_root, "self", "ns", "net"))
+    namespace: dict[str, Any] = {"net": own_ns, "other_net_namespaces": None,
+                                 "pids_in_other_net_namespaces": None,
+                                 "note": "only listeners in this network namespace are listed"}
     if attribute and merged:
         wanted = {i for e in merged.values() for i in e["inodes"]}
         owners, stats = inode_owners(proc_root, wanted, budget_s)
         attribution.update(stats)
+        if not stats["partial"]:
+            namespace["other_net_namespaces"] = stats["other_net_namespaces"]
+            namespace["pids_in_other_net_namespaces"] = stats["pids_in_other_net_namespaces"]
         for entry in merged.values():
             pids = sorted({p for i in entry["inodes"] for p in owners.get(i, [])})
             if pids:
@@ -198,20 +260,28 @@ def collect(proc_root: str = "/proc", attribute: bool = True, budget_s: float = 
             elif stats["pids_denied"] or stats["partial"]:
                 entry["processes"] = []
                 entry["attribution"] = "unattributed: insufficient permission or time budget"
+                entry["attribution_note"] = "unknown: a process this user cannot inspect may hold it"
             else:
                 entry["processes"] = []
                 entry["attribution"] = "unattributed: no owning process found"
+                entry["attribution_note"] = ("every process was readable and none holds this socket: a kernel "
+                                             "socket, or its process exited during the scan")
     else:
         for entry in merged.values():
             entry["processes"] = []
             entry["attribution"] = "disabled"
+    bindv6only = _bindv6only(proc_root)
     for entry in merged.values():
         entry.pop("inodes", None)
+        if entry["family"] == "tcp6" and entry["address"] == "::":
+            entry["dual_stack"] = _dual_stack_note(bindv6only)
     return {
         "listeners": sorted(merged.values(), key=lambda e: e["id"]),
         "sources": sources,
         "malformed_lines": malformed,
         "attribution": attribution,
+        "namespace": namespace,
+        "ipv6_bindv6only": bindv6only,
     }
 
 
@@ -250,6 +320,8 @@ def _exes(entry: dict) -> list[str]:
         return []
     out = set()
     for proc in entry.get("processes") or []:
+        if proc.get("state"):
+            continue  # exited before it could be read: unknown, not a different owner
         exe = proc.get("exe")
         if isinstance(exe, str) and exe:
             out.add(exe[: -len(_DELETED)] if exe.endswith(_DELETED) else exe)
@@ -296,6 +368,7 @@ def compare(baseline_ids: list[str], current: dict, allow: list[tuple[str, int]]
                 "uid": entry["uid"],
                 "attribution": entry["attribution"],
                 "processes": entry["processes"],
+                **({"dual_stack": entry["dual_stack"]} if "dual_stack" in entry else {}),
                 "note": "listening is not proof of external reachability",
             },
         })
@@ -306,4 +379,12 @@ def compare(baseline_ids: list[str], current: dict, allow: list[tuple[str, int]]
         if status != "ok":
             findings.append({"layer": "listeners", "kind": "source_unavailable",
                              "severity": "info", "listener": family, "detail": {"status": status}})
+    ns = current.get("namespace") or {}
+    if ns.get("other_net_namespaces"):
+        findings.append({"layer": "listeners", "kind": "listeners_in_other_namespaces_not_listed",
+                         "severity": "info", "listener": None,
+                         "detail": {"namespaces": ns["other_net_namespaces"],
+                                    "processes": ns["pids_in_other_net_namespaces"],
+                                    "note": "processes run in other network namespaces (containers?); their "
+                                            "listeners are not in this inventory"}})
     return findings

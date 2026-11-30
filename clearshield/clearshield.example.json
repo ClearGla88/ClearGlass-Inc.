@@ -14,7 +14,9 @@
     "max_bytes_per_scan": 52428800,
     "journal_timeout_seconds": 30,
     "record_invalid_usernames": false,
-    "max_tracked_sources": 10000
+    "max_tracked_sources": 10000,
+    "max_lateness_seconds": 3600,
+    "future_tolerance_seconds": 300
   },
   "listeners": {
     "enabled": true,
@@ -38,6 +40,18 @@
   },
   "audit": {
     "max_log_bytes": 67108864,
-    "max_findings_per_record": 200
+    "max_findings_per_record": 200,
+    "max_total_bytes": 1073741824,
+    "min_free_bytes": 67108864
+  },
+  "checkpoint": {
+    "witness": {
+      "enabled": false,
+      "command": [],
+      "timeout_seconds": 30,
+      "submit_on_scan": true,
+      "max_age_seconds": 86400,
+      "host_label": ""
+    }
   }
 }

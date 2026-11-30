@@ -2,6 +2,41 @@
 
 Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dates are UTC.
 
+## 1.0.0.dev2 — 2026-11-30 (unreleased)
+
+Release-hardening changes; see [AUDIT-2026-11-30.md](AUDIT-2026-11-30.md). Each defect below was reproduced against `1.0.0.dev1` before the fix, and has a regression test.
+
+### Security
+
+- **SSH thresholds depended on how scans batched events.** The window was anchored at the newest event of each scan, so ten failures in ten seconds followed by one more failure 700 s later in the same scan raised nothing. The same events split across two scans did raise an alert. Every window position is now evaluated in event time.
+- **A rollback of the whole state directory passed `verify`.** New independent checkpoint witness: `witness init|receive|export|unbind|verify`, `checkpoint --submit`, submission on every `scan`, and `verify --witness-export [--witness-key]`. Refused statements are kept as evidence. `--bind-host` takes the host's identity from the channel. See [WITNESS.md](WITNESS.md). Independence is **not** demonstrated: no deployment to another machine was tested.
+- **A parent directory swapped for a symlink to a decoy was reported only as `replaced` (info).** Paths are now walked with `O_PATH | O_NOFOLLOW` descriptors, and a changed route is reported as `parent_path_changed` (high).
+- **Journal entries sent by another program under the name sshd were counted** (`logger -t sshd`). Entries whose trusted `_COMM` is not sshd are excluded and reported (`auth_untrusted_origin`).
+- **A flood of other addresses silently evicted a partly counted attacker.** Eviction now drops the least active addresses first and is reported (`auth_tracking_capacity_reached`).
+
+### Fixed
+
+- SSH lines with unusable timestamps, rejected addresses or oversized length were dropped without a trace. Each is now counted (`auth_parse_failures`, `auth_format_unrecognized`).
+- Year-less syslog timestamps used today's DST offset and the process locale. A July line read in November was off by an hour. They now use the rules of the event's own date and an English month table.
+- Restoring a file's mtime after changing it mid-read went unnoticed. ctime is now checked too.
+- A process that exited during attribution looked like an owner with no executable. It is now marked as exited, and never counts as a different program.
+- Input overflows from the microphone were counted but not reported. Now `microphone_input_overflow` (low).
+- The scan footer said "uploaded nothing" even when a statement had been sent to a witness.
+
+### Added
+
+- `recover`: evidence-preserving repair of an interrupted write. It keeps the original segment in `quarantine/` and records the removal in the chain.
+- Storage bounds: `audit_storage_limit_reached` and `audit_low_disk_space`. ClearShield never deletes history by itself.
+- Late, future, duplicate (by source position) and out-of-order SSH events are handled, with counts in the scan's `analysis` layer. Also rsyslog `message repeated N times` lines, and journal cursor loss (`auth_cursor_reset`).
+- Listener output states the network namespace read, counts processes in other namespaces, and notes the dual-stack default for IPv6 wildcard sockets.
+- Config keys: `auth.max_lateness_seconds`, `auth.future_tolerance_seconds`, `audit.max_total_bytes`, `audit.min_free_bytes`, `checkpoint.witness.*`. Existing configs load unchanged.
+
+### Compatibility
+
+- State and audit formats are unchanged; new state fields are optional. A `1.0.0.dev1` baseline loads and is reported once as `baseline_predates_parent_checks` (info) until `baseline --replace`.
+- More alerts are possible: the false negatives above are fixed. Scripts that compare exact finding lists will see the new kinds.
+- Three existing race tests now inject their race at the descriptor-relative calls. Their assertions are unchanged.
+
 ## 1.0.0.dev1 — 2026-11-19 (unreleased)
 
 Changes from the 2026-11-19 audit ([AUDIT-2026-11-19.md](AUDIT-2026-11-19.md)). Each fix has a regression test that fails when the fix is reverted.

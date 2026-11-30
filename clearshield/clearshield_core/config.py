@@ -11,6 +11,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from typing import Any
 
 from . import fsutil
@@ -33,6 +34,8 @@ DEFAULTS: dict[str, Any] = {
         "journal_timeout_seconds": 30,
         "record_invalid_usernames": False,
         "max_tracked_sources": 10000,
+        "max_lateness_seconds": 3600,
+        "future_tolerance_seconds": 300,
     },
     "listeners": {
         "enabled": True,
@@ -57,6 +60,18 @@ DEFAULTS: dict[str, Any] = {
     "audit": {
         "max_log_bytes": 64 * 1024 * 1024,
         "max_findings_per_record": 200,
+        "max_total_bytes": 1024 * 1024 * 1024,
+        "min_free_bytes": 64 * 1024 * 1024,
+    },
+    "checkpoint": {
+        "witness": {
+            "enabled": False,
+            "command": [],
+            "timeout_seconds": 30,
+            "submit_on_scan": True,
+            "max_age_seconds": 86400,
+            "host_label": "",
+        },
     },
 }
 
@@ -69,6 +84,8 @@ _NUMERIC_RULES: dict[tuple[str, ...], tuple[type | tuple[type, ...], float, floa
     ("auth", "max_bytes_per_scan"): (int, 1024, 1 << 34),
     ("auth", "journal_timeout_seconds"): (int, 1, 3600),
     ("auth", "max_tracked_sources"): (int, 1, 1_000_000),
+    ("auth", "max_lateness_seconds"): (int, 0, 30 * 86400),
+    ("auth", "future_tolerance_seconds"): (int, 0, 86400),
     ("listeners", "attribution_time_budget_seconds"): ((int, float), 0.1, 300),
     ("audio", "window_ms"): (int, 10, 60_000),
     ("audio", "sustained_dbfs"): ((int, float), -200, 0),
@@ -81,6 +98,10 @@ _NUMERIC_RULES: dict[tuple[str, ...], tuple[type | tuple[type, ...], float, floa
     ("audio", "live", "channels"): (int, 1, 8),
     ("audit", "max_log_bytes"): (int, 4096, 1 << 40),
     ("audit", "max_findings_per_record"): (int, 1, 100_000),
+    ("audit", "max_total_bytes"): (int, 4096, 1 << 44),
+    ("audit", "min_free_bytes"): (int, 0, 1 << 40),
+    ("checkpoint", "witness", "timeout_seconds"): (int, 1, 600),
+    ("checkpoint", "witness", "max_age_seconds"): (int, 60, 30 * 86400),
 }
 _BOOL_KEYS = {
     ("auth", "enabled"),
@@ -88,6 +109,8 @@ _BOOL_KEYS = {
     ("listeners", "enabled"),
     ("listeners", "attribute_processes"),
     ("audio", "live", "enabled"),
+    ("checkpoint", "witness", "enabled"),
+    ("checkpoint", "witness", "submit_on_scan"),
 }
 
 
@@ -142,6 +165,17 @@ def validate(cfg: dict) -> None:
     allow = cfg["listeners"]["allow"]
     if not isinstance(allow, list) or not all(isinstance(a, str) for a in allow):
         raise ConfigError("listeners.allow must be a list of strings like '127.0.0.1:631'")
+    witness = cfg["checkpoint"]["witness"]
+    command = witness["command"]
+    if not isinstance(command, list) or not all(isinstance(a, str) and a and "\x00" not in a for a in command):
+        raise ConfigError("checkpoint.witness.command must be a list of non-empty strings (an argv, no shell)")
+    if command and not os.path.isabs(command[0]):
+        raise ConfigError("checkpoint.witness.command must start with an absolute program path")
+    if witness["enabled"] and not command:
+        raise ConfigError("checkpoint.witness.enabled needs checkpoint.witness.command")
+    label = witness["host_label"]
+    if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9._:@-]{0,64}", label):
+        raise ConfigError("checkpoint.witness.host_label must be at most 64 characters of letters, digits, ._:@-")
 
 
 def load_config(state_dir: str) -> tuple[dict, str]:

@@ -18,7 +18,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
-from . import __version__, audio_live, audit, authlog, config, fsutil, integrity, listeners, wavfile
+from . import __version__, audio_live, audit, authlog, config, fsutil, integrity, listeners, wavfile, witness
 from .errors import (
     EXIT_ERROR,
     EXIT_FINDINGS,
@@ -41,7 +41,10 @@ from .report import (
 from .state import load_state, new_state_data, save_state, state_path
 
 DETECTION_NOTE = "Detection only: ClearShield blocked nothing, changed nothing it watches, and uploaded nothing."
+WITNESS_NOTE = ("Detection only: ClearShield blocked nothing and changed nothing it watches. It sent one checkpoint "
+                "statement (chain position and tag; no findings, paths or file data) to the configured witness.")
 STREAM_FACTORY = audio_live.open_sounddevice  # replaced in tests with a simulated stream
+WITNESS_TRANSPORT = witness.run_transport  # replaced in tests to simulate an unreachable witness
 _SEGMENT_NAME = re.compile(r"\Aaudit-(\d{6})\.jsonl\Z")
 
 
@@ -171,6 +174,85 @@ class Session:
 def _print_notes(session: Session) -> None:
     for note in session.notes:
         print(f"clearshield: note: {note}", file=sys.stderr)
+
+
+# ------------------------------------------------------------------- witness helpers
+
+NOT_ANCHORED_NOTE = ("no witness is configured: truncation or rollback of this history cannot be detected from "
+                     "this host. See WITNESS.md")
+
+
+def _host_witness(s: "Session") -> dict:
+    ws = s.state.setdefault("witness", {})
+    if not ws.get("stream"):
+        ws["stream"] = witness.new_stream_id()
+    return ws
+
+
+def _submit_head(s: "Session") -> tuple[dict, dict | None, str | None]:
+    """Record a statement record, submit the head that includes it, record the outcome.
+
+    The outcome record is anchored by the next submission, not this one.
+    """
+    wcfg = s.cfg["checkpoint"]["witness"]
+    ws = _host_witness(s)
+    s.record("witness_statement", {"stream": ws["stream"]})
+    s.save()  # crash recovery accepts a log at most one record ahead of state; the submission can be slow
+    statement = witness.make_statement(ws["stream"], s.log.head, wcfg["host_label"], audit.utc_now())
+    receipt, error = witness.submit(statement, wcfg["command"], wcfg["timeout_seconds"], WITNESS_TRANSPORT)
+    ws["last_attempt_at"] = statement["issued_at"]
+    if receipt is None:
+        ws["consecutive_failures"] = ws.get("consecutive_failures", 0) + 1
+        ws["last_error"] = error
+        ws["pending"] = {k: statement[k] for k in ("segment", "seq", "tag")}
+        s.record("witness_submit_failed", {"segment": statement["segment"], "seq": statement["seq"],
+                                           "error": error})
+        return statement, None, error
+    kept = witness.describe_receipt(receipt)
+    ws["last_receipt"] = kept
+    if receipt["status"] in ("accepted", "duplicate"):
+        ws.update({"last_success_at": statement["issued_at"], "consecutive_failures": 0, "last_error": None,
+                   "pending": None,
+                   "last_witnessed": {"segment": statement["segment"], "seq": statement["seq"],
+                                      "tag": statement["tag"], "received_at": receipt.get("received_at"),
+                                      "witness": receipt.get("witness")}})
+    else:
+        ws["last_error"] = f"rejected by the witness: {receipt.get('reason')}"
+    s.record("witness_receipt", kept)
+    return statement, receipt, None
+
+
+def _anchoring(s: "Session", receipt: dict | None, error: str | None, now: datetime) -> tuple[dict, list[dict]]:
+    """Layer summary and findings describing how far this host's history is independently anchored."""
+    wcfg = s.cfg["checkpoint"]["witness"]
+    if not wcfg["enabled"]:
+        return {"status": "not_configured", "note": NOT_ANCHORED_NOTE}, []
+    ws = s.state.get("witness") or {}
+    findings: list[dict] = []
+    if error is not None:
+        status = "submission_failed"
+        findings.append({"layer": "anchoring", "kind": "witness_submission_failed", "severity": "medium",
+                         "detail": {"error": error, "consecutive_failures": ws.get("consecutive_failures"),
+                                    "note": "this history is not yet anchored off the host; the next successful "
+                                            "submission covers it"}})
+    elif receipt is not None and receipt["status"] == "rejected":
+        status = "rejected"
+        findings.append({"layer": "anchoring", "kind": "witness_rejected_checkpoint", "severity": "high",
+                         "detail": {"reason": receipt.get("reason"), "witness_seq": receipt.get("witness_seq"),
+                                    "note": "the witness already holds a later or different head for this "
+                                            "host: history here may have been rolled back or rewritten, or "
+                                            "the state directory was restored from a backup. Preserve the "
+                                            "state directory and compare it with a witness export"}})
+    else:
+        status = "witnessed" if receipt is not None else "not_submitted"
+    last = ws.get("last_success_at")
+    if last and (now - datetime.fromisoformat(last)).total_seconds() > wcfg["max_age_seconds"]:
+        findings.append({"layer": "anchoring", "kind": "witness_stale", "severity": "medium",
+                         "detail": {"last_success_by_host_clock": last, "max_age_seconds": wcfg["max_age_seconds"],
+                                    "note": "no checkpoint has reached the witness recently (this host's clock "
+                                            "and records; the witness's own times are authoritative)"}})
+    return {"status": status, "last_witnessed": ws.get("last_witnessed"),
+            "note": "advisory: this host's own record. Proof needs 'verify --witness-export'"}, findings
 
 
 # ------------------------------------------------------------------- commands
@@ -326,15 +408,18 @@ def cmd_scan(args: argparse.Namespace) -> int:
             findings += found
             layers["listeners"] = {"count": len(current_l["listeners"]), "sources": current_l["sources"],
                                    "attribution": current_l["attribution"],
-                                   "malformed_lines": current_l["malformed_lines"]}
+                                   "malformed_lines": current_l["malformed_lines"],
+                                   "namespace": current_l["namespace"]}
 
         if cfg["auth"]["enabled"] and not args.no_auth:
             auth_state = s.state["auth"]
             events, cursors, statuses = authlog.gather(cfg["auth"], auth_state["cursors"], now)
-            found = authlog.analyze(events, auth_state, cfg["auth"], now) + authlog.source_findings(statuses)
+            analysis: dict = {}
+            found = (authlog.analyze(events, auth_state, cfg["auth"], now, stats=analysis)
+                     + authlog.source_findings(statuses))
             auth_state["cursors"] = cursors
             findings += found
-            layers["auth"] = {"sources": statuses, "events": len(events)}
+            layers["auth"] = {"sources": statuses, "events": len(events), "analysis": analysis}
 
         try:
             log_size = os.path.getsize(audit.log_path(s.state_dir))
@@ -344,6 +429,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
             findings.append({"layer": "audit", "kind": "audit_log_large", "severity": "low",
                              "path": audit.log_path(s.state_dir),
                              "detail": {"bytes": log_size, "note": "run 'rotate' to start a new segment"}})
+        findings += _storage_findings(s.state_dir, cfg["audit"], log_size)
 
         findings = sort_findings(findings)
         cap = cfg["audit"]["max_findings_per_record"]
@@ -351,7 +437,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
         s.record("scan", {"counts": counts, "findings": findings[:cap],
                           "findings_truncated": len(findings) > cap, "layers": layers,
                           "baseline_id": base["id"]})
+        s.save()  # before any further record: the log may be at most one record ahead of state
+        receipt = error = None
+        wcfg = cfg["checkpoint"]["witness"]
+        if wcfg["enabled"] and wcfg["submit_on_scan"]:
+            _, receipt, error = _submit_head(s)
+        layers["anchoring"], anchor_findings = _anchoring(s, receipt, error, now)
         s.save()
+        if anchor_findings:
+            findings = sort_findings(findings + anchor_findings)
+            counts = severity_counts(findings)
         scanned_at = now.isoformat(timespec="seconds")
 
     code = EXIT_FINDINGS if actionable(findings) else EXIT_OK
@@ -368,14 +463,41 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if "auth" in layers:
         for st in layers["auth"]["sources"]:
             lines.append(f"  auth: {sanitize(st['source'], 200)} {st['status']}, {st['events']} event(s)")
+    anchoring = layers["anchoring"]
+    lines.append(f"  anchoring: {anchoring['status'].replace('_', ' ')}"
+                 + (f" (segment {anchoring['last_witnessed']['segment']} seq {anchoring['last_witnessed']['seq']})"
+                    if anchoring.get("last_witnessed") else ""))
     shown = [f for f in findings if f["severity"] != "info" or args.verbose]
     hidden = len(findings) - len(shown)
     summary = ", ".join(f"{k} {v}" for k, v in counts.items() if v)
     lines.append(f"Findings: {summary or 'none'}" + (f" ({hidden} info hidden; --verbose shows them)" if hidden else ""))
     lines += render_findings(shown)
-    lines.append(DETECTION_NOTE)
+    lines.append(WITNESS_NOTE if layers["anchoring"]["status"] in ("witnessed", "rejected", "submission_failed")
+                 else DETECTION_NOTE)
     emit_lines(lines)
     return code
+
+
+def _storage_findings(sd: str, acfg: dict, log_size: int) -> list[dict]:
+    """Bounded storage is enforced by alerting, never by deleting evidence on ClearShield's own initiative."""
+    out: list[dict] = []
+    total = log_size + sum(os.path.getsize(p) for p in _archived_segments(sd).values() if os.path.isfile(p))
+    if total > acfg["max_total_bytes"]:
+        out.append({"layer": "audit", "kind": "audit_storage_limit_reached", "severity": "medium", "path": sd,
+                    "detail": {"bytes": total, "limit": acfg["max_total_bytes"],
+                               "note": "ClearShield never deletes audit history by itself; review and 'purge' "
+                                       "archived segments that are no longer needed"}})
+    try:
+        vfs = os.statvfs(sd)
+        free = vfs.f_bavail * vfs.f_frsize
+    except OSError:
+        free = None
+    if free is not None and free < acfg["min_free_bytes"]:
+        out.append({"layer": "audit", "kind": "audit_low_disk_space", "severity": "medium", "path": sd,
+                    "detail": {"free_bytes": free, "minimum": acfg["min_free_bytes"],
+                               "note": "a full disk interrupts audit writes; an interrupted write is repaired "
+                                       "with 'recover', which keeps the damaged bytes in quarantine/"}})
+    return out
 
 
 def _archived_segments(sd: str) -> dict[int, str]:
@@ -486,6 +608,115 @@ def _chain_checks(sd: str, keyring: audit.Keyring, state: dict | None,
     return checks, result, active_segment
 
 
+def _witness_checks(sd: str, state: dict | None, export_path: str, key_path: str | None,
+                    active_segment: int | None, result: dict, max_age: int | None) -> list[dict]:
+    """Compare this host's log with checkpoints held by the witness (auditor side)."""
+    out: list[dict] = []
+
+    def check(name: str, ok: bool, detail: str, warning: bool = False) -> None:
+        out.append({"check": name, "ok": ok, "detail": detail, "warning": warning})
+
+    try:
+        with open(export_path, "rb") as fh:
+            raw = fh.read(witness.MAX_EXPORT_BYTES + 1)
+    except OSError as exc:
+        raise ClearShieldError(f"cannot read witness export: {exc.strerror}") from None
+    data = witness.parse_export(raw)
+    if key_path:
+        ok = witness.export_authentic(data, witness.read_witness_key(key_path))
+        check("witness export authentication", ok, "authenticated with the witness key" if ok
+              else "tag mismatch: the export was modified, or this is not the witness's key")
+    else:
+        check("witness export authentication", True, "not checked (no --witness-key): rely on this export only "
+              "if you took it from the witness yourself", warning=True)
+    local_stream = ((state or {}).get("witness") or {}).get("stream")
+    if local_stream is None:
+        check("witness stream", True, "this host has no recorded stream id (state unavailable or never "
+              "submitted); the export is compared as given", warning=True)
+    elif data["stream"] != local_stream:
+        check("witness stream", False, f"export is for stream {data['stream'][:12]}..., this host's stream is "
+              f"{local_stream[:12]}...")
+        return out
+    archived = _archived_segments(sd)
+    purged = {p["segment"]: p for p in (state or {}).get("purged_segments", [])}
+    checkpoints = sorted(data["checkpoints"], key=lambda c: (c["segment"], c["seq"]))
+    problems: list[str] = []
+    unverifiable = 0
+    for cp in checkpoints:
+        seg, seq = cp["segment"], cp["seq"]
+        if seg == active_segment:
+            path = audit.log_path(sd)
+        elif seg in archived:
+            path = archived[seg]
+        elif seg in purged:
+            if seq == purged[seg].get("last_seq"):
+                if purged[seg].get("last_tag") != cp["tag"]:
+                    problems.append(f"segment {seg} seq {seq}: purge record's final tag differs from the "
+                                    "witnessed head")
+            else:
+                unverifiable += 1
+            continue
+        else:
+            problems.append(f"segment {seg} (witnessed up to seq {seq}) is missing and not recorded as purged")
+            continue
+        rec, last_seq = _find_record(path, seq)
+        if rec is None:
+            problems.append(f"segment {seg}: the log ends at seq {last_seq} but the witness holds seq {seq}: "
+                            "truncated or rolled back")
+        elif rec.get("tag") != cp["tag"]:
+            problems.append(f"segment {seg} seq {seq}: the record differs from the witnessed head: history "
+                            "was rewritten (needs the key)")
+    detail = "; ".join(problems[:3]) if problems else f"all {len(checkpoints)} found unchanged in the local log"
+    if unverifiable and not problems:
+        detail += f" ({unverifiable} inside purged segments could not be compared)"
+    check(f"witnessed checkpoints ({len(checkpoints)})", not problems, detail)
+    others = data.get("other_streams_same_host") or []
+    live = [o for o in others if not o.get("retired_by_operator")]
+    if live:
+        check("other streams for this host", False, f"the witness also accepted {len(live)} other stream(s) under "
+              "the same host label without an operator 'unbind': this history may have been restarted to leave "
+              "witnessed records behind")
+    elif others:
+        check("other streams for this host", True, f"{len(others)} earlier stream(s) for this host label were "
+              "retired by the witness operator ('witness unbind')", warning=True)
+    if data["rejections"]:
+        reasons = sorted({str(r.get("reason")) for r in data["rejections"]})
+        check("witness rejections", False, f"{len(data['rejections'])} statement(s) refused by the witness "
+              f"({', '.join(reasons)}): a rollback, a restore from backup, or two diverging copies of this state")
+    latest = checkpoints[-1] if checkpoints else None
+    local = ((active_segment, result["last"]["seq"])
+             if result["last"] is not None and active_segment is not None else None)
+    if latest is None:
+        check("independent anchoring", True, "the witness holds no checkpoint for this stream: nothing here is "
+              "independently anchored", warning=True)
+    elif local is None:
+        check("independent anchoring", False, "the active segment could not be read, so it cannot be compared "
+              "with the witness")
+    elif local < (latest["segment"], latest["seq"]):
+        check("independent anchoring", False, f"the local log ends at segment {local[0]} seq {local[1]}, before "
+              f"the newest witnessed head (segment {latest['segment']} seq {latest['seq']})")
+    elif local > (latest["segment"], latest["seq"]):
+        newer = local[1] - latest["seq"] if latest["segment"] == local[0] else None
+        check("independent anchoring", True, f"anchored through segment {latest['segment']} seq {latest['seq']}; "
+              + (f"the {newer} newer record(s)" if newer is not None else "records in later segments")
+              + " are NOT independently anchored", warning=True)
+    else:
+        check("independent anchoring", True, f"the newest record (segment {latest['segment']} seq "
+              f"{latest['seq']}) is witnessed")
+    if latest is not None and max_age:
+        try:
+            age = (datetime.fromisoformat(data["exported_at"])
+                   - datetime.fromisoformat(latest["received_at"])).total_seconds()
+        except (KeyError, TypeError, ValueError):
+            age = None
+        if age is None:
+            check("witness freshness", True, "export lacks usable witness times", warning=True)
+        elif age > max_age:
+            check("witness freshness", True, f"the newest checkpoint reached the witness {int(age)} s before this "
+                  f"export (limit {max_age} s, witness clock): submissions stopped or are failing", warning=True)
+    return out
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     sd = args.state_dir
     fsutil.check_private_dir(sd)
@@ -519,6 +750,23 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 check("log head matches state", False,
                       f"log ends at seq {last['seq']}, state expects seq {head['seq']}: "
                       "truncation, rollback, or tampering")
+
+        try:
+            wcfg: dict | None = config.load_config(sd)[0]["checkpoint"]["witness"]
+        except ClearShieldError:
+            wcfg = None
+        if args.witness_export:
+            checks += _witness_checks(sd, state, args.witness_export, args.witness_key, active_segment, result,
+                                      wcfg["max_age_seconds"] if wcfg else None)
+        elif wcfg is None or not wcfg["enabled"]:
+            checks.append({"check": "independent anchoring", "ok": True, "warning": True,
+                           "detail": "none: " + NOT_ANCHORED_NOTE})
+        else:
+            last = ((state or {}).get("witness") or {}).get("last_witnessed")
+            checks.append({"check": "independent anchoring", "ok": True, "warning": True,
+                           "detail": (f"this host recorded segment {last['segment']} seq {last['seq']} as witnessed "
+                                      f"at {last['received_at']}" if last else "no checkpoint has been witnessed")
+                           + "; advisory only. Prove it with 'verify --witness-export'"})
 
         if args.checkpoint:
             try:
@@ -557,16 +805,18 @@ def cmd_verify(args: argparse.Namespace) -> int:
     else:
         width = max(len(c["check"]) for c in checks) + 2
         lines = [f"ClearShield verify ({sd})"]
-        lines += [f"  {c['check']:<{width}} {'ok ' if c['ok'] else 'FAIL'}  {sanitize(c['detail'], 300)}"
-                  for c in checks]
+        lines += [f"  {c['check']:<{width}} {'FAIL' if not c['ok'] else 'WARN' if c.get('warning') else 'ok '}  "
+                  f"{sanitize(c['detail'], 300)}" for c in checks]
         lines.append("Result: PASS" if passed else "Result: FAIL")
-        lines.append("Tamper-evident, not tamper-proof: anyone holding the key can rewrite history, and "
-                     "removal of the newest records is caught only by an off-host checkpoint.")
+        lines.append("Tamper-evident, not tamper-proof: anyone holding the key can rewrite history here. Only a "
+                     "witness or an off-host checkpoint can show that newer records were removed or changed.")
         emit_lines(lines)
     return EXIT_OK if passed else EXIT_INTEGRITY
 
 
 def cmd_checkpoint(args: argparse.Namespace) -> int:
+    if args.submit:
+        return _cmd_checkpoint_submit(args)
     with Session(args.state_dir) as s:
         _print_notes(s)
         s.record("checkpoint_exported", {"label": args.label})
@@ -581,6 +831,29 @@ def cmd_checkpoint(args: argparse.Namespace) -> int:
     if args.json or not args.output:
         sys.stdout.write(body)
     return EXIT_OK
+
+
+def _cmd_checkpoint_submit(args: argparse.Namespace) -> int:
+    with Session(args.state_dir) as s:
+        _print_notes(s)
+        if not s.cfg["checkpoint"]["witness"]["enabled"]:
+            raise ConfigError("no witness is configured. Set checkpoint.witness.enabled and checkpoint.witness."
+                              f"command in {config.config_path(s.state_dir)}; see WITNESS.md.")
+        statement, receipt, error = _submit_head(s)
+        s.save()
+    code = EXIT_ERROR if receipt is None else (EXIT_INTEGRITY if receipt["status"] == "rejected" else EXIT_OK)
+    if args.json:
+        emit_json({"statement": statement, "receipt": receipt, "error": error, "exit_code": code})
+    elif receipt is None:
+        emit_lines([f"Checkpoint segment {statement['segment']} seq {statement['seq']} NOT witnessed: "
+                    f"{sanitize(error, 400)}", "It stays unanchored until a later submission succeeds."])
+    else:
+        emit_lines([f"Checkpoint segment {statement['segment']} seq {statement['seq']}: {receipt['status']}"
+                    + (f" ({sanitize(receipt.get('reason'), 100)})" if receipt.get("reason") else "")
+                    + f" by witness {sanitize(receipt.get('witness'), 32)} at {sanitize(receipt.get('received_at'), 40)}"
+                    + f" (witness record {receipt.get('witness_seq')}).",
+                    "This host cannot check the receipt's tag; an auditor holding the witness key can."])
+    return code
 
 
 def cmd_rotate(args: argparse.Namespace) -> int:
@@ -649,6 +922,87 @@ def cmd_purge(args: argparse.Namespace) -> int:
         emit_json({"purged": entries})
     else:
         emit_lines([f"Purged {len(entries)} segment(s)."])
+    return EXIT_OK
+
+
+MAX_RECOVER_BYTES = 1 << 40
+
+
+def cmd_recover(args: argparse.Namespace) -> int:
+    """Authenticated repair of an interrupted append (a partial final line).
+
+    Automatic crash recovery covers only a log one complete record ahead of
+    state. A partial final line needs a person: this command checks that every
+    complete record verifies and ends at the state head, copies the whole
+    segment to quarantine/ first, removes only the incomplete tail, and records
+    what it removed in the chain. It changes nothing when any check fails.
+    """
+    sd = args.state_dir
+    fsutil.check_private_dir(sd)
+    with fsutil.StateLock(sd):
+        keyring = audit.load_keyring(sd, repair=True)
+        state = load_state(sd, keyring)
+        path = audit.log_path(sd)
+        raw = fsutil.read_private_file(path, MAX_RECOVER_BYTES)
+        cut = raw.rfind(b"\n") + 1
+        fragment = raw[cut:]
+        if not fragment:
+            if args.json:
+                emit_json({"recovered": False, "reason": "the active segment ends with a complete record"})
+            else:
+                emit_lines(["Nothing to recover: the active segment ends with a complete record."])
+            return EXIT_OK
+        head = state["audit_head"]
+        result = audit.verify_file(path, keyring, data=raw[:cut])
+        problems: list[str] = []
+        if not result["ok"]:
+            problems.append(f"the complete records do not verify (line {result['error']['line']}: "
+                            f"{result['error']['reason']})")
+        else:
+            last = result["last"]
+            at_head = last["seq"] == head["seq"] and last["tag"] == head["tag"]
+            one_ahead = last["seq"] == head["seq"] + 1 and last["prev"] == head["tag"]
+            if not (at_head or one_ahead):
+                problems.append(f"the last complete record (seq {last['seq']}) does not match the state head "
+                                f"(seq {head['seq']})")
+            if last["kid"] != keyring.active_kid:
+                problems.append("the last complete record is not signed with the active key")
+        if len(fragment) > audit.MAX_LINE_BYTES:
+            problems.append("the incomplete tail is longer than any record can be")
+        if problems:
+            raise IntegrityFailure("refusing to recover: " + "; ".join(problems) + ". Nothing was changed. "
+                                   "Preserve a copy of the state directory and investigate with 'verify --all'.")
+        tail_sha = hashlib.sha256(fragment).hexdigest()
+        if not args.json:
+            emit_lines([f"The active segment ends with {len(fragment)} byte(s) that do not form a record "
+                        f"(sha256 {tail_sha[:16]}...). Every complete record verifies and ends at the state head.",
+                        "The whole segment will be copied to quarantine/ before the tail is removed."])
+        _confirm(args, "RECOVER", "remove the incomplete tail")
+        qdir = os.path.join(sd, "quarantine")
+        fsutil.make_private_dir(qdir)
+        stamp = _now().strftime("%Y%m%dT%H%M%SZ")
+        qname = f"audit-{head['segment']:06d}-{stamp}-before-recover.jsonl"
+        fsutil.create_exclusive(os.path.join(qdir, qname), raw, 0o600)
+        fd = os.open(path, os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        try:
+            fsutil.check_private_file_stat(path, os.fstat(fd))
+            os.ftruncate(fd, cut)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        log = audit.AuditLog(sd, keyring, audit.head_of(result["last"], head["segment"]))
+        log.append("partial_write_recovered", {
+            "removed_bytes": len(fragment), "removed_sha256": tail_sha,
+            "segment_sha256_before": hashlib.sha256(raw).hexdigest(), "quarantine": f"quarantine/{qname}",
+            "uid": os.geteuid()})
+        state["audit_head"] = log.head
+        save_state(sd, keyring, state)
+    if args.json:
+        emit_json({"recovered": True, "removed_bytes": len(fragment), "removed_sha256": tail_sha,
+                   "quarantine": os.path.join(qdir, qname)})
+    else:
+        emit_lines([f"Removed the incomplete tail; the original segment is kept at {os.path.join(qdir, qname)}.",
+                    "The removal is recorded in the audit chain (partial_write_recovered). Run 'verify --all'."])
     return EXIT_OK
 
 
@@ -768,6 +1122,50 @@ def cmd_audio_live(args: argparse.Namespace) -> int:
     return code
 
 
+def cmd_witness(args: argparse.Namespace) -> int:
+    store = os.path.abspath(args.store)
+    if args.witness_command == "init":
+        wid, kid = witness.init_store(store)
+        if args.json:
+            emit_json({"witness": wid, "witness_kid": kid, "store": store})
+        else:
+            emit_lines([f"Witness store {wid} created at {store}.",
+                        f"  key: {audit.active_key_path(store)} (0600). It must never be copied to a monitored host.",
+                        "Give monitored hosts append-only access to 'witness receive' (see WITNESS.md)."])
+        return EXIT_OK
+    if args.witness_command == "receive":
+        raw = sys.stdin.buffer.read(witness.MAX_STATEMENT_BYTES + 1)
+        receipt, code = witness.receive(store, raw, args.bind_host)
+        sys.stdout.write(json.dumps(receipt, sort_keys=True) + "\n")
+        return code
+    if args.witness_command == "unbind":
+        old = witness.unbind(store, args.host)
+        if args.json:
+            emit_json({"host": args.host, "unbound_stream": old})
+        else:
+            emit_lines([f"Host {sanitize(args.host, 64)} released from stream {old}. Its next statement binds a new "
+                        "stream; both streams stay in the witness log."])
+        return EXIT_OK
+    if args.witness_command == "export":
+        data = witness.export(store, args.stream)
+        body = json.dumps(data, indent=2, sort_keys=True) + "\n"
+        if args.output:
+            fsutil.atomic_write(args.output, body.encode("ascii"), 0o600)
+        else:
+            sys.stdout.write(body)
+        return EXIT_OK
+    checks = witness.verify_store(store)
+    passed = all(c["ok"] for c in checks)
+    if args.json:
+        emit_json({"passed": passed, "checks": checks})
+    else:
+        width = max(len(c["check"]) for c in checks) + 2
+        emit_lines([f"ClearShield witness verify ({store})"]
+                   + [f"  {c['check']:<{width}} {'ok ' if c['ok'] else 'FAIL'}  {sanitize(c['detail'], 300)}"
+                      for c in checks] + ["Result: PASS" if passed else "Result: FAIL"])
+    return EXIT_OK if passed else EXIT_INTEGRITY
+
+
 # --------------------------------------------------------------------- parser
 
 def build_parser() -> argparse.ArgumentParser:
@@ -809,11 +1207,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("verify", parents=[common], help="verify the audit chain, state, and optional checkpoint")
     p.add_argument("--all", action="store_true", help="verify archived segments too")
     p.add_argument("--checkpoint", metavar="FILE", help="checkpoint exported earlier and stored off-host")
+    p.add_argument("--witness-export", metavar="FILE", help="output of 'witness export' taken from the witness")
+    p.add_argument("--witness-key", metavar="FILE",
+                   help="witness key, to authenticate the export (auditor machine only; never the monitored host)")
     p.set_defaults(func=cmd_verify)
 
     p = sub.add_parser("checkpoint", parents=[common], help="export the current chain head for off-host storage")
     p.add_argument("--output", metavar="FILE")
     p.add_argument("--label", default=None, help="free-text label stored in the checkpoint")
+    p.add_argument("--submit", action="store_true", help="send the current head to the configured witness")
     p.set_defaults(func=cmd_checkpoint)
 
     p = sub.add_parser("rotate", parents=[common], help="archive the audit log and start a new segment")
@@ -825,6 +1227,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--before-segment", type=int, required=True, metavar="N")
     p.add_argument("--yes", action="store_true")
     p.set_defaults(func=cmd_purge)
+
+    p = sub.add_parser("recover", parents=[common],
+                       help="repair an interrupted write: quarantine the segment, remove only its partial last line")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_recover)
 
     p = sub.add_parser("audio-wav", parents=[common], help="analyse digital levels in a WAV file")
     p.add_argument("--wav", required=True, metavar="FILE")
@@ -840,6 +1247,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-microphone", action="store_true")
     p.add_argument("--device", default=None, help="input device name or index (default device if omitted)")
     p.set_defaults(func=cmd_audio_live)
+
+    p = sub.add_parser("witness", help="run a checkpoint witness store (on the witness machine, not the monitored host)")
+    wsub = p.add_subparsers(dest="witness_command", required=True, metavar="ACTION")
+    for name, text in (("init", "create a witness store and its key"),
+                       ("receive", "read one statement on stdin, print a receipt (the command hosts are allowed)"),
+                       ("export", "print every checkpoint held for one stream, authenticated"),
+                       ("unbind", "release a host label's stream after a legitimate reinstall (recorded)"),
+                       ("verify", "verify the witness store's own chain and state")):
+        w = wsub.add_parser(name, parents=[common], help=text)
+        w.add_argument("--store", required=True, metavar="DIR", help="witness store directory")
+        if name == "receive":
+            w.add_argument("--bind-host", metavar="LABEL", default=None,
+                           help="host label fixed by the channel (put it in the forced command); binds one stream")
+        if name == "unbind":
+            w.add_argument("--host", required=True, metavar="LABEL")
+        if name == "export":
+            w.add_argument("--stream", required=True, help="stream id (32 hex digits) of the monitored host")
+            w.add_argument("--output", metavar="FILE")
+    p.set_defaults(func=cmd_witness)
     return parser
 
 

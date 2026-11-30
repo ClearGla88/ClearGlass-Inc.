@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -228,9 +229,13 @@ def archive_path(state_dir: str, segment: int) -> str:
     return os.path.join(archive_dir(state_dir), f"audit-{segment:06d}.jsonl")
 
 
-def iter_lines(path: str) -> Iterator[tuple[int, bytes, bool]]:
-    """Yield (line_number, raw_line_without_newline, complete) with a per-line size cap."""
-    with open(path, "rb") as fh:
+def iter_lines(path: str, data: bytes | None = None) -> Iterator[tuple[int, bytes, bool]]:
+    """Yield (line_number, raw_line_without_newline, complete) with a per-line size cap.
+
+    ``data``, when given, is read instead of the file: used to check a prefix
+    before anything on disk is changed.
+    """
+    with (io.BytesIO(data) if data is not None else open(path, "rb")) as fh:
         number = 0
         while True:
             raw = fh.readline(MAX_LINE_BYTES + 1)
@@ -271,18 +276,18 @@ def read_last_record(path: str) -> dict:
     return record
 
 
-def verify_file(path: str, keyring: Keyring, expect_prev: str | None = None) -> dict:
-    """Verify one segment file. Stops at the first failure.
+def verify_file(path: str, keyring: Keyring, expect_prev: str | None = None, data: bytes | None = None) -> dict:
+    """Verify one segment file (or ``data``, the bytes of one). Stops at the first failure.
 
     Returns {"ok", "records", "first", "last", "error": {"line","reason"} | None}.
     """
     result: dict[str, Any] = {"ok": False, "records": 0, "first": None, "last": None, "error": None}
     prev_tag: str | None = expect_prev
     prev_seq: int | None = None
-    if not os.path.isfile(path):
+    if data is None and not os.path.isfile(path):
         result["error"] = {"line": 0, "reason": "file missing"}
         return result
-    for number, raw, complete in iter_lines(path):
+    for number, raw, complete in iter_lines(path, data):
         if not complete:
             reason = "line exceeds size limit" if not raw else "incomplete final line"
             result["error"] = {"line": number, "reason": reason}

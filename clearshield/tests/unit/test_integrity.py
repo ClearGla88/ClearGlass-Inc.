@@ -152,12 +152,17 @@ def test_size_cap(tmp_path):
 
 
 def test_swap_between_lstat_and_open_is_detected(tmp_path, monkeypatch):
+    # 1.0.0.dev2 opens relative to the parent's descriptor; the race is injected at that call.
     p = tmp_path / "a"
     p.write_text("x")
     other = tmp_path / "other"
     other.write_text("attacker")
-    real_open = os.open
-    monkeypatch.setattr(integrity.os, "open", lambda path, flags: real_open(str(other), flags))
+    real_open_at = integrity._open_at
+
+    def open_other(dir_fd, name, flags):
+        return os.open(str(other), flags) if name == "a" else real_open_at(dir_fd, name, flags)
+
+    monkeypatch.setattr(integrity, "_open_at", open_other)
     s = snap(p)
     assert s["status"] == "raced"
 
@@ -165,17 +170,17 @@ def test_swap_between_lstat_and_open_is_detected(tmp_path, monkeypatch):
 def test_symlink_swapped_in_before_open_is_refused(tmp_path, monkeypatch):
     p = tmp_path / "a"
     p.write_text("x")
-    real_lstat = os.lstat
-    stat_before = real_lstat(p)
+    real_lstat_at = integrity._lstat_at
 
-    def lstat_then_swap(path):
-        result = stat_before
-        p.unlink()
-        p.symlink_to(tmp_path / "secret")
+    def lstat_then_swap(dir_fd, name):
+        result = real_lstat_at(dir_fd, name)
+        if name == "a":
+            p.unlink()
+            p.symlink_to(tmp_path / "secret")
         return result
 
     (tmp_path / "secret").write_text("do not read")
-    monkeypatch.setattr(integrity.os, "lstat", lstat_then_swap)
+    monkeypatch.setattr(integrity, "_lstat_at", lstat_then_swap)
     s = snap(p)
     assert s["status"] == "raced" and "symlink" in s["error"]
 
