@@ -98,6 +98,11 @@ def run_live(seconds: float, audio_cfg: dict, device: Any = None,
     summary.update({"device": subject, "sample_rate": rate, "channels": channels,
                     "input_overflows": overflows, "units": UNITS_NOTE,
                     "raw_audio_retained": False})
+    if overflows:
+        findings.append({"layer": "audio", "kind": "microphone_input_overflow", "severity": "low", "file": subject,
+                         "detail": {"blocks": overflows,
+                                    "note": "the input overflowed and samples were dropped; the levels describe "
+                                            "only the audio that was received"}})
     if captured and summary["levels"]["silent"]:
         findings.append({"layer": "audio", "kind": "no_signal_path_suspected", "severity": "medium",
                          "file": subject,
