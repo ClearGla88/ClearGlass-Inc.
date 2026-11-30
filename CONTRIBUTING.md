@@ -92,9 +92,11 @@ This repository and its GitHub Pages site are public. Anyone can download what i
 - `.env` files (templates end in `.example`), private keys, or Terraform state;
 - generated output such as `__pycache__/`, `node_modules/`, or `target/`.
 
-`tools/repo_hygiene.py` blocks the file types and credential formats it recognises. It cannot spot personal information inside an ordinary document, so check before uploading. If something sensitive does land, a delete commit is not enough: report it privately, rotate any exposed credential, and arrange a history purge.
+`tools/repo_hygiene.py` blocks the file types and credential formats it recognises. It cannot read inside office documents, so any tracked `.docx`, `.doc`, `.xlsx`, `.pptx`, `.odt`, `.rtf` or `.pdf` fails CI unless it is listed in `tools/public_documents.json` with a reason it may be public. Personal documents have reached this repository through web uploads more than once, so check what a document contains before you list it. If something sensitive does land, a delete commit is not enough: report it privately, rotate any exposed credential, and arrange a history purge.
 
-`tools/repo_hygiene_baseline.json` lists violations that predate the check. Each entry needs a reason. Remove an entry in the same change that removes its file; an entry with no matching tracked file fails the check.
+`tools/public_documents.json` starts with the 21 documents that were already tracked when the check was added. Their entries say they were not reviewed for publication. Replace that reason once someone has reviewed a document, or remove the document.
+
+`tools/repo_hygiene_baseline.json` lists violations that predate the check. Each entry needs a reason. In both files, remove an entry in the same change that removes its file; an entry with no matching tracked file fails the check.
 
 ## Code style
 
