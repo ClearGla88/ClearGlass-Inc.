@@ -12,7 +12,8 @@ public-record enrichment plus document processing triage.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import copy
+from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from hashlib import sha256
 from statistics import mean
@@ -202,9 +203,13 @@ class LegalTechWorkflow:
 
     def _run_agent(self, agent: BaseAgent, state: LegalCaseState) -> LegalCaseState:
         for attempt in range(1, self.max_attempts + 1):
+            # Agents write into the state as they go, so a failed attempt can leave partial
+            # output behind. Roll back to this snapshot before retrying or quarantining.
+            snapshot = copy.deepcopy(state)
             try:
                 return agent.run(state)
             except Exception as exc:  # noqa: BLE001 - isolate agent, keep matter alive, fail closed
+                _restore(state, snapshot)
                 if attempt < self.max_attempts:
                     state.add_trace(agent.name, f"transient error on attempt {attempt} ({exc}); retrying")
                     continue
@@ -231,6 +236,13 @@ class LegalTechWorkflow:
             "workflow_manager",
             f"{len(state.exceptions)} agent exception(s) handled fail-closed; risk escalated and counsel gate forced",
         )
+
+
+def _restore(state: LegalCaseState, snapshot: LegalCaseState) -> None:
+    """Reset ``state`` in place to ``snapshot`` so callers holding it see the rollback."""
+
+    for item in fields(state):
+        setattr(state, item.name, getattr(snapshot, item.name))
 
 
 def split_sentences(text: str) -> list[str]:
