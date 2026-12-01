@@ -16,6 +16,13 @@
 #   source code, CI files, app projects and office documents; the previous
 #   jekyll-build-pages step copied that whole root into the site (the root has
 #   .nojekyll), so all of it was public. See tools/build_pages_site.py.
+# - Nothing deploys until the verify job passes. Baseline CI is a separate
+#   workflow, so a red run there never stopped this one: c9166b0 failed 10 tests
+#   and still went live. verify reruns the checks that guard the published site
+#   (tracked files that must never be public, the test suite, SEO validation) on
+#   the same commit. It has read-only scope and no dependency cache, because a
+#   cache shared with other runs is a way into a deploy.
+#   tests/test_pages_site.py fails if build stops needing verify.
 name: Deploy Jekyll with GitHub Pages dependencies preinstalled
 
 on:
@@ -32,7 +39,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Pre-deploy checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.13"
+      - name: Install pinned test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Tracked files that must never be public
+        run: python3 tools/repo_hygiene.py
+      - name: Tests
+        run: python -m pytest -q
+      - name: SEO validation (robots.txt, sitemaps, homepage metadata)
+        run: python tools/validate_seo.py
+
   build:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

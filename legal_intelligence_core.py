@@ -8,6 +8,7 @@ counsel-review gates for AI-assisted legal analysis.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -184,10 +185,17 @@ The system must never claim to be a licensed lawyer, replace retained counsel, o
 
     def _infer_modules(self, objective: str) -> tuple[str, ...]:
         text = objective.lower()
-        matches = [name for name in SPECIALIST_MODULES if any(token in text for token in name.split("_"))]
+        words = set(re.findall(r"[a-z0-9]+", text))
+
+        def mentions(term: str) -> bool:
+            # "ai" sits inside ordinary words ("claim", "maintain", "explain"), so it must
+            # match as a whole word. Longer terms keep substring matching ("contractual").
+            return term in words if term == "ai" else term in text
+
+        matches = [name for name in SPECIALIST_MODULES if any(mentions(token) for token in name.split("_"))]
         if "contract" in text or "agreement" in text:
             matches.append("contracts")
-        if "privacy" in text or "ai" in text or "automated" in text:
+        if mentions("privacy") or mentions("ai") or mentions("automated"):
             matches.append("privacy_ai")
         if "investigation" in text or "evidence" in text:
             matches.append("investigations")

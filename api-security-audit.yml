@@ -109,13 +109,15 @@ jobs:
 
       - name: Parse results and set job summary
         id: parse
+        env:
+          ALLOW_EMPTY_REPORT: ${{ github.event.inputs.allow_empty_report || 'false' }}
         run: |
           REPORT=$(ls audit-reports/api_audit_*.json 2>/dev/null | head -1 || true)
           if [ -z "$REPORT" ]; then
             # No report means the scanner did not complete or could not reach
             # the target. Fail closed unless the run was explicitly dispatched
             # as a connectivity dry-run.
-            if [ "${{ github.event.inputs.allow_empty_report || 'false' }}" = "true" ]; then
+            if [ "$ALLOW_EMPTY_REPORT" = "true" ]; then
               echo "::warning::No audit report produced; allow_empty_report=true, so this manual dry-run will not fail."
               echo "failures=0" >> "$GITHUB_OUTPUT"
               echo "risk=UNKNOWN" >> "$GITHUB_OUTPUT"
@@ -125,7 +127,7 @@ jobs:
             echo "failures=0" >> $GITHUB_OUTPUT
             echo "risk=UNKNOWN" >> $GITHUB_OUTPUT
             {
-              echo "## API Security Audit — ${{ env.TARGET_URL }}";
+              echo "## API Security Audit — $TARGET_URL";
               echo;
               echo "⚠️ No report generated (target unreachable or secrets unset). Nothing to assess.";
             } >> $GITHUB_STEP_SUMMARY
@@ -139,7 +141,7 @@ jobs:
           echo "risk=$RISK" >> $GITHUB_OUTPUT
 
           cat >> $GITHUB_STEP_SUMMARY <<EOF
-          ## API Security Audit — ${{ env.TARGET_URL }}
+          ## API Security Audit — $TARGET_URL
 
           | Metric | Value |
           |---|---|
@@ -154,10 +156,13 @@ jobs:
       - name: Open issue on failure
         if: steps.parse.outputs.failures != '0'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FAILURES: ${{ steps.parse.outputs.failures }}
+          RISK: ${{ steps.parse.outputs.risk }}
         with:
           script: |
-            const failures = '${{ steps.parse.outputs.failures }}';
-            const risk = '${{ steps.parse.outputs.risk }}';
+            const failures = process.env.FAILURES;
+            const risk = process.env.RISK;
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             await github.rest.issues.create({
               owner: context.repo.owner,
@@ -183,6 +188,9 @@ jobs:
 
       - name: Fail the job if audit found failures
         if: steps.parse.outputs.failures != '0'
+        env:
+          FAILURES: ${{ steps.parse.outputs.failures }}
+          RISK: ${{ steps.parse.outputs.risk }}
         run: |
-          echo "::error::API security audit found ${{ steps.parse.outputs.failures }} failure(s). Risk: ${{ steps.parse.outputs.risk }}"
+          echo "::error::API security audit found ${FAILURES} failure(s). Risk: ${RISK}"
           exit 1
