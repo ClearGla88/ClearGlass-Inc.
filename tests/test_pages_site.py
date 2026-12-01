@@ -103,6 +103,28 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertNotRegex(text, r"(?m)^\s*source:\s*\./?\s*$")
 
+    def test_deploy_waits_for_the_checks_baseline_ci_runs(self):
+        # Pushes to main deploy. Baseline CI is a separate workflow, so a red run
+        # there does not stop this one: c9166b0 failed 10 tests and still went
+        # live. The site build must need a job that runs those checks.
+        jobs = _workflow_jobs(WORKFLOW.read_text(encoding="utf-8"))
+        self.assertRegex(jobs.get("build", ""), r"(?m)^\s+needs:\s*\[?\s*verify\b")
+        verify = jobs.get("verify", "")
+        for command in (
+            "python3 tools/repo_hygiene.py",
+            "python -m pytest -q",
+            "python tools/validate_seo.py",
+        ):
+            self.assertIn(command, verify)
+        self.assertNotIn("continue-on-error", verify)
+
+
+def _workflow_jobs(text: str) -> dict[str, str]:
+    """Map each top-level job id to its block of text (no YAML parser in CI deps)."""
+    body = text.split("\njobs:\n", 1)[1]
+    parts = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", body)
+    return dict(zip(parts[1::2], parts[2::2]))
+
 
 class RealTreeTests(unittest.TestCase):
     @classmethod
