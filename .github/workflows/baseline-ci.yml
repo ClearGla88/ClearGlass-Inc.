@@ -1,9 +1,9 @@
 # Baseline CI — the checks the current repository tree can actually run.
 #
-# This is the only workflow GitHub executes for this repository. The ~78
-# workflow files at the repository root were uploaded flat (outside
-# .github/workflows/) and are inert; most reference directories that are not in
-# this tree. See README.md, "Repository status".
+# It runs on every pull request; the other workflows in .github/workflows/
+# cover specific subtrees. The ~76 workflow files at the repository root were
+# uploaded flat (outside .github/workflows/) and are inert; most reference
+# directories that are not in this tree. See README.md, "Repository status".
 #
 # Security posture: read-only token, no secrets, no pull_request_target, no
 # writes, credentials not persisted in the checkout. Action pins below are
