@@ -7,8 +7,9 @@ a committed file and does not stop files committed through other paths. This
 check inspects what is actually tracked (``git ls-files``) and fails on:
 
 * path rules  - raw email exports, Python bytecode, dependency/build output,
-                environment files, private-key material, Terraform state, and
-                office documents (.docx, .pdf, ...) not listed as public;
+                environment files, private-key material, Terraform state,
+                office documents (.docx, .pdf, ...) not listed as public, and
+                exact paths listed in ``tools/blocked_paths.json``;
 * content rules - credential-shaped strings (cloud/API tokens, private keys).
 
 Findings name the file, line, and rule only. Matched values are never printed.
@@ -42,6 +43,8 @@ from pathlib import Path, PurePosixPath
 
 DEFAULT_BASELINE = Path(__file__).with_name("repo_hygiene_baseline.json")
 DEFAULT_PUBLIC_DOCUMENTS = Path(__file__).with_name("public_documents.json")
+DEFAULT_BLOCKED_PATHS = Path(__file__).with_name("blocked_paths.json")
+BLOCKED_RULE = "blocked-path"
 MAX_SCAN_BYTES = 8 * 1024 * 1024
 BINARY_SNIFF_BYTES = 8192
 OFFICE_RULE = "office-document"
@@ -169,6 +172,32 @@ def load_public_documents(path: Path) -> list[dict[str, str]]:
     return [{"path": entry["path"], "rule": OFFICE_RULE, "reason": entry["reason"]} for entry in entries]
 
 
+def load_blocked_paths(path: Path) -> dict[str, str]:
+    """Return {path: reason} for files that must never be tracked again.
+
+    Unlike baseline and public-document entries, a blocked path is expected to be
+    absent, so an entry with no matching file is not stale.
+    """
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("paths", []) if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError(f"{path}: 'paths' must be a list")
+    blocked: dict[str, str] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(
+            isinstance(entry.get(key), str) and entry[key].strip() for key in ("path", "reason")
+        ):
+            raise ValueError(f"{path}: every blocked path needs non-empty 'path' and 'reason'")
+        blocked[entry["path"]] = entry["reason"]
+    return blocked
+
+
+def blocked_findings(files: list[str], blocked: dict[str, str]) -> list[Finding]:
+    return [Finding(path, BLOCKED_RULE, 0, f"blocked: {blocked[path]}") for path in files if path in blocked]
+
+
 def evaluate(findings: list[Finding], baseline: list[dict[str, str]]) -> tuple[list[Finding], list[Finding], list[str]]:
     """Split findings into (new, baselined) and report stale baseline entries."""
     allowed = {(entry["path"], entry["rule"]) for entry in baseline}
@@ -184,17 +213,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
     parser.add_argument("--public-documents", type=Path, default=DEFAULT_PUBLIC_DOCUMENTS)
+    parser.add_argument("--blocked-paths", type=Path, default=DEFAULT_BLOCKED_PATHS)
     parser.add_argument("--all", action="store_true", help="also list baselined findings")
     args = parser.parse_args(argv)
 
     try:
         files = tracked_files(args.root)
         baseline = load_baseline(args.baseline) + load_public_documents(args.public_documents)
+        blocked = load_blocked_paths(args.blocked_paths)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"repo-hygiene: cannot run: {exc}", file=sys.stderr)
         return 2
 
-    new, accepted, stale = evaluate(scan(args.root, files), baseline)
+    findings = sorted(scan(args.root, files) + blocked_findings(files, blocked))
+    new, accepted, stale = evaluate(findings, baseline)
 
     for item in new:
         print(f"FAIL  {item.render()}")
