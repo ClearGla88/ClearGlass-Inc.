@@ -47,11 +47,18 @@ class _GitRepo:
         path.write_text(json.dumps({"documents": entries}), encoding="utf-8")
         return path
 
-    def run(self, baseline: Path | None = None, public_documents: Path | None = None) -> int:
+    def blocked_paths(self, entries: list[dict[str, str]]) -> Path:
+        path = self.root / "blocked_paths.json"
+        path.write_text(json.dumps({"paths": entries}), encoding="utf-8")
+        return path
+
+    def run(self, baseline: Path | None = None, public_documents: Path | None = None,
+            blocked_paths: Path | None = None) -> int:
         args = [
             "--root", str(self.root),
             "--baseline", str(baseline or self.root / "absent.json"),
             "--public-documents", str(public_documents or self.root / "absent-docs.json"),
+            "--blocked-paths", str(blocked_paths or self.root / "absent-blocked.json"),
         ]
         return repo_hygiene.main(args)
 
@@ -109,6 +116,27 @@ class RepoHygieneTests(unittest.TestCase):
         repo = self.make_repo({"index.html": "<p>ok</p>"})
         docs = repo.public_documents([{"path": "gone.docx", "reason": "was public"}])
         self.assertEqual(repo.run(public_documents=docs), 1)
+
+    def test_blocked_path_fails_when_tracked(self):
+        # Regression: a personal page removed at the owner's request was uploaded
+        # again, byte for byte. A blocked filename fails CI if it ever returns.
+        repo = self.make_repo({"index.html": "<p>ok</p>", "Receipt.html": "<p>personal</p>"})
+        blocked = repo.blocked_paths([{"path": "Receipt.html", "reason": "personal document"}])
+        self.assertEqual(repo.run(blocked_paths=blocked), 1)
+        self.assertEqual(
+            [f.rule for f in repo_hygiene.blocked_findings(["index.html", "Receipt.html"], {"Receipt.html": "x"})],
+            ["blocked-path"],
+        )
+
+    def test_blocked_path_absent_passes_and_never_goes_stale(self):
+        repo = self.make_repo({"index.html": "<p>ok</p>"})
+        blocked = repo.blocked_paths([{"path": "Receipt.html", "reason": "personal document"}])
+        self.assertEqual(repo.run(blocked_paths=blocked), 0)
+
+    def test_blocked_path_entry_requires_a_reason(self):
+        repo = self.make_repo({"index.html": "<p>ok</p>"})
+        blocked = repo.blocked_paths([{"path": "Receipt.html", "reason": " "}])
+        self.assertEqual(repo.run(blocked_paths=blocked), 2)
 
     def test_public_document_entry_requires_a_reason(self):
         repo = self.make_repo({"brochure.pdf": b"%PDF-1.7"})

@@ -96,6 +96,8 @@ This repository and its GitHub Pages site are public. Anyone can download what i
 
 `tools/public_documents.json` starts with the 21 documents that were already tracked when the check was added. Their entries say they were not reviewed for publication. Replace that reason once someone has reviewed a document, or remove the document.
 
+`tools/blocked_paths.json` lists files removed at the owner's request. CI fails if any of them is tracked again, for example when an old folder is re-uploaded. These entries never go stale.
+
 `tools/repo_hygiene_baseline.json` lists violations that predate the check. Each entry needs a reason. In both files, remove an entry in the same change that removes its file; an entry with no matching tracked file fails the check.
 
 ## Code style

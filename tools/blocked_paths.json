@@ -1,0 +1,13 @@
+{
+  "_comment": "Files removed from this public repository at the owner's request. tools/repo_hygiene.py fails CI if any of these paths is tracked again, for example by a re-upload of an old folder. Entries are never stale.",
+  "paths": [
+    {
+      "path": "Receipt • Food safety_.html",
+      "reason": "Personal document removed at the owner's request (75e6801, caf60c9). Must not be re-published."
+    },
+    {
+      "path": "Receipt.html",
+      "reason": "Personal document removed at the owner's request (75e6801, caf60c9). Must not be re-published."
+    }
+  ]
+}
