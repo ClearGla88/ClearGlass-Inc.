@@ -2,6 +2,70 @@
 
 > **Scope:** establish the production mailbox `desmond@clearglassinc.com` without changing the website hosted on the same domain. This is an operator runbook, not evidence that any provider, tenant, DNS record, or security control is currently configured.
 
+> **Status, verified 2026-12-03: inbound mail is down.** `clearglassinc.com` publishes no MX record and no mail host holds the domain, so every address on it bounces. `python3 tools/mail_dns_check.py --provider cloudflare-routing` reports the current state; the Security Drift workflow runs it weekly.
+
+## 0. Incident of 2026-11-30 and the two-phase fix
+
+### What failed, with evidence
+
+| Finding | Evidence |
+| --- | --- |
+| A test message sent on 2026-11-30 to `desmond@clearglassinc.com` was not delivered | Gmail's "Delivery incomplete" notice: connections to 185.199.108.153, 185.199.109.153, 185.199.110.153 and 185.199.111.153 all timed out |
+| The zone has no MX record | Public DNS (dns.google) on 2026-12-02 and 2026-12-03 returned no MX answer. The authoritative nameservers are Cloudflare's (`becky` and `jarred.ns.cloudflare.com`) |
+| With no MX record, senders use the A records | RFC 5321 section 5.1 (implicit MX). The apex A records are GitHub Pages' four documented addresses, which serve the website and accept no mail |
+| No Microsoft 365 tenant holds the domain | On 2026-12-02 `login.microsoftonline.com` answered `AADSTS90002: Tenant 'clearglassinc.com' not found`, and `getuserrealm` returned `NameSpaceType: Unknown` |
+| The SPF record names a provider that is not in use | `v=spf1 include:spf.protection.outlook.com -all` is published although no tenant exists |
+
+Every address that the site and this repository publish bounces for the same reason, not only `desmond@`:
+
+- `info@`: CODE_OF_CONDUCT.md, config.yml and the website.
+- `contact@`: the "Request a Briefing" buttons.
+- `security@`: SECURITY.md, the vulnerability-report channel.
+- `legal@`: LICENSE.
+
+### Owner decision, 2026-12-02
+
+**Forward now, Microsoft 365 later.**
+
+- **Phase 1:** Cloudflare Email Routing forwards inbound mail to an existing inbox the owner chose. That destination is personal and is recorded outside this public repository.
+- **Phase 2:** the Microsoft 365 setup in the rest of this runbook.
+
+Email Routing receives and forwards only. It does not create a mailbox for `desmond@clearglassinc.com` or let anyone send mail as that address; Phase 2 adds both.
+
+### Phase 1: Cloudflare Email Routing
+
+The owner performs these steps in the Cloudflare dashboard.
+
+1. Open the `clearglassinc.com` zone, then **Email** → **Email Routing** (newer dashboards group it under Email Service). Start the setup.
+2. **Destination addresses:** add the owner's inbox. Open Cloudflare's verification email there and select **Verify email address**. Nothing is forwarded until this is done.
+3. **Routing rules:** create one custom address for each published address (`desmond@`, `info@`, `contact@`, `security@` and `legal@`), each with the action **Send to an email** and the verified destination. Mail to any other address is rejected with "Address does not exist". That is better than a catch-all, which would forward dictionary spam.
+4. Let Cloudflare add the DNS records it lists: the MX records `route1`, `route2` and `route3.mx.cloudflare.net`, an SPF TXT record, and any DKIM record it shows. The website's A and CNAME records are not touched.
+5. **SPF, one record only.** The root must end with exactly one TXT record that starts with `v=spf1`, and it must contain `include:_spf.mx.cloudflare.net`.
+   - Keep the underscore: `spf.mx.cloudflare.net` is not an SPF record.
+   - Delete the old `v=spf1 include:spf.protection.outlook.com -all` record. With no Microsoft 365 tenant, its include only authorizes a provider that is not in use. Phase 2 adds it back.
+6. **Verify.** `python3 tools/mail_dns_check.py --provider cloudflare-routing` must print `Result: OK`. Then send a test message from an outside account to each published address and confirm it arrives at the destination.
+
+Once routing is enabled, Cloudflare locks the MX and SPF records it manages. Unlock them in the Email Routing settings before Phase 2 edits them.
+
+### Phase 2: Microsoft 365 cutover
+
+Follow sections 1 to 6 below. At the MX step:
+
+1. Replace the three Cloudflare MX records with the one Microsoft shows. Do not keep both sets: MX records from two providers split delivery between two mailboxes.
+2. Make the one SPF record `v=spf1 include:spf.protection.outlook.com -all`, plus the include of any other service that sends as the domain.
+3. Disable Email Routing and remove the records it manages.
+4. Change `--provider cloudflare-routing` to `--provider microsoft365` in `.github/workflows/security-drift.yml`.
+5. Do not close the cutover until the checker prints `Result: OK`.
+
+Sources:
+
+- [Cloudflare: Email Routing SPF records](https://developers.cloudflare.com/email-routing/troubleshooting/email-routing-spf-records/)
+- [Cloudflare: Email Routing postmaster](https://developers.cloudflare.com/email-routing/postmaster/)
+- [Cloudflare: domain configuration](https://developers.cloudflare.com/email-service/configuration/domains/)
+- [RFC 5321 section 5.1](https://www.rfc-editor.org/rfc/rfc5321#section-5.1)
+- [GitHub Pages apex addresses](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)
+- [Microsoft: Exchange Online MX formats](https://learn.microsoft.com/exchange/security-and-compliance/how-dane-secures-email)
+
 ## Exact outcome and shortest safe path
 
 Owning `clearglassinc.com` is necessary, but it does not itself create a mailbox. The domain must be connected to a mail host, and the mail host must contain a licensed user whose primary address is `desmond@clearglassinc.com`.
