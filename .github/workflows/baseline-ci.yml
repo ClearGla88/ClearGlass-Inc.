@@ -12,6 +12,12 @@ name: Baseline CI
 
 on:
   pull_request:
+  # Merge queue: GitHub builds main + the queued PRs on a temporary
+  # gh-readonly-queue/* ref and waits for this workflow's checks there.
+  # merge_group ignores paths filters, which is why only this unfiltered
+  # workflow listens for it. See docs/MERGE_QUEUE.md.
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -181,3 +187,39 @@ jobs:
       - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
+
+  # The one check to mark as required in branch protection or a ruleset.
+  # Its name stays stable while the jobs above change, and it fails when any
+  # needed job failed or was cancelled. A skipped job passes (dependency-review
+  # is skipped outside pull_request). tests/test_merge_gate.py fails if a job
+  # is added above without being listed here.
+  merge-gate:
+    name: Merge gate
+    if: always()
+    needs:
+      - hygiene
+      - workflow-security
+      - python
+      - sentinel-workspace
+      - rust
+      - aegis-glass
+      - dependency-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every needed job to have succeeded or been skipped
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = {name: job["result"] for name, job in needs.items()
+                 if job["result"] not in ("success", "skipped")}
+          for name, job in sorted(needs.items()):
+              print(f"{name}: {job['result']}")
+          if bad:
+              print(f"::error title=Merge gate::blocked by {', '.join(sorted(bad))}")
+              sys.exit(1)
+          print("Merge gate: all required jobs passed.")
+          PY
