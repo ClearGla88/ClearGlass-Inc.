@@ -4,6 +4,9 @@
 #   workflows are path-filtered, so a CVE disclosed after merge stays invisible
 #   until someone next touches that package. This runs every week regardless.
 # - The live site: status, same-host redirects, a real 404, TLS expiry.
+# - Inbound mail DNS: an MX record that exists, is not GitHub Pages, and is
+#   the chosen provider's, plus one SPF and one DMARC record. Added after mail
+#   to the domain bounced for want of an MX record (test sent 2026-11-30).
 #
 # Alerting: a failed scheduled run triggers GitHub's own failed-workflow
 # notification to the account that last changed the schedule. Nothing here
@@ -123,6 +126,39 @@ jobs:
             echo '### Live site health'
             echo '```'
             cat "$RUNNER_TEMP/site-health.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  mail-dns:
+    name: Inbound mail DNS
+    # Same reasoning as site-health: a DNS problem must not block dependency
+    # pull requests, and the checker's own tests run in Baseline CI.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.13"
+      # The provider is the owner's 2026-12-02 decision: Cloudflare Email
+      # Routing until the Microsoft 365 cutover in CLEARGLASSINC_EMAIL_SETUP.md,
+      # which changes this to --provider microsoft365.
+      - name: Check MX, SPF and DMARC
+        run: |
+          status=0
+          python tools/mail_dns_check.py --provider cloudflare-routing \
+            > "$RUNNER_TEMP/mail-dns.txt" || status=$?
+          cat "$RUNNER_TEMP/mail-dns.txt"
+          {
+            echo '### Inbound mail DNS'
+            echo '```'
+            cat "$RUNNER_TEMP/mail-dns.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
