@@ -118,3 +118,12 @@ desmond@clearglassinc.com
 ## Implementation
 
 The static HTML and CSS ship through the existing Pages build. The inquiry opens an email draft. No JavaScript is required.
+
+### Image quality and motion enhancement (2026-12-03)
+
+- The hero is a decorative inline SVG with an explicit viewBox and dimensions, non-scaling strokes, no raster source, and a reserved CSS layout box. No responsive raster pipeline is needed for this route; do not rasterize it for Retina displays.
+- The existing 1200 × 630 generic ClearGlass brand card is reused for social metadata only; it is not a page-load image. No new photography or synthetic detail is introduced.
+- Motion is limited to two 640 ms decorative layer entrances, keyboard/hover arrow feedback and an optional decorative scroll line. Unsupported scroll timelines show the complete static line; reduced-motion users receive the static artwork. No animation library, script, autoplay loop, parallax, smooth-scroll override or WebGL is introduced.
+- Budgets: CSS < 15 KiB gzip; HTML + CSS < 150 KiB uncompressed; added JS and third-party requests zero. These are source budgets, not field performance. Target p75 mobile and desktop separately: LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.1. Lighthouse mobile >= 95 is a proposed lab target.
+- From the repository root: `python3 -m unittest discover -s tests -p test_website_studio.py -v`. Serve locally with `python3 -m http.server 8765 --bind 127.0.0.1`; use the page route at 320/360/768/1280/1920px, DPR 1/2/3, normal/reduced motion, JS disabled, keyboard-only, forced colors and zoom. Check the skip link, navigation, inquiry mailto, layout overflow, contrast, browser errors, and Performance panel. Run axe and Lighthouse/WebPageTest where available; verify on real Safari/Firefox/Android and compare field data after separately authorized deployment. No production release is authorized by this change.
+- Rollback before release: close the draft PR. After separately approved release, revert the enhancement commit and follow the approved release procedure.
