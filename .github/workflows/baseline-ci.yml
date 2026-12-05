@@ -190,9 +190,9 @@ jobs:
 
   # The one check to mark as required in branch protection or a ruleset.
   # Its name stays stable while the jobs above change, and it fails when any
-  # needed job failed or was cancelled. A skipped job passes (dependency-review
-  # is skipped outside pull_request). tests/test_merge_gate.py fails if a job
-  # is added above without being listed here.
+  # needed job failed, was cancelled, or was unexpectedly skipped. Only
+  # dependency-review may be skipped on push, merge_group or workflow_dispatch.
+  # tests/test_merge_gate.py enforces both job inclusion and result handling.
   merge-gate:
     name: Merge gate
     if: always()
@@ -207,15 +207,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require every needed job to have succeeded or been skipped
+      - name: Require success except for explicitly allowed dependency-review skips
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PY'
           import json, os, sys
           needs = json.loads(os.environ["NEEDS_JSON"])
+          event = os.environ["GITHUB_EVENT_NAME"]
           bad = {name: job["result"] for name, job in needs.items()
-                 if job["result"] not in ("success", "skipped")}
+                 if job["result"] != "success"
+                 and not (name == "dependency-review"
+                          and event in ("push", "merge_group", "workflow_dispatch")
+                          and job["result"] == "skipped")}
           for name, job in sorted(needs.items()):
               print(f"{name}: {job['result']}")
           if bad:

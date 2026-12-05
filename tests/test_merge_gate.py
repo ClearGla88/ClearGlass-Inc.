@@ -14,7 +14,10 @@ branch protection or a ruleset. These tests keep that contract from drifting:
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -79,3 +82,42 @@ def test_merge_group_never_paired_with_paths_filter(path: Path):
 def test_pages_deploy_does_not_run_from_merge_queue():
     triggers = _triggers(_load(WORKFLOWS / "jekyll-gh-pages.yml"))
     assert "merge_group" not in triggers
+
+
+EVENTS = ("pull_request", "push", "merge_group", "workflow_dispatch", "unknown")
+GATE_JOBS = sorted(_load(BASELINE)["jobs"]["merge-gate"]["needs"])
+
+
+def _run_merge_gate(event: str, results: dict[str, str]) -> subprocess.CompletedProcess:
+    gate = _load(BASELINE)["jobs"]["merge-gate"]
+    needs = {name: {"result": result} for name, result in results.items()}
+    return subprocess.run(
+        ["bash", "-e", "-c", gate["steps"][0]["run"]],
+        env={**os.environ, "NEEDS_JSON": json.dumps(needs), "GITHUB_EVENT_NAME": event},
+        capture_output=True, text=True, timeout=10,
+    )
+
+
+@pytest.mark.parametrize("event", EVENTS)
+def test_merge_gate_all_success(event):
+    result = _run_merge_gate(event, dict.fromkeys(GATE_JOBS, "success"))
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("event", EVENTS)
+@pytest.mark.parametrize("job", GATE_JOBS)
+@pytest.mark.parametrize("status", ("skipped", "failure", "cancelled"))
+def test_merge_gate_rejects_unexpected_results(event, job, status):
+    results = dict.fromkeys(GATE_JOBS, "success")
+    results[job] = status
+    expected_skip = (
+        job == "dependency-review" and status == "skipped"
+        and event in ("push", "merge_group", "workflow_dispatch")
+    )
+    result = _run_merge_gate(event, results)
+    assert result.returncode == (0 if expected_skip else 1), result.stdout + result.stderr
+
+
+def test_merge_gate_rejects_all_skipped():
+    result = _run_merge_gate("push", dict.fromkeys(GATE_JOBS, "skipped"))
+    assert result.returncode == 1, result.stdout + result.stderr
