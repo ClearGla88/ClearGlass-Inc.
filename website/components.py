@@ -523,8 +523,10 @@ def head(site: SiteConfig) -> str:
         f'<link rel="preload" as="image" type="image/webp" imagesrcset="{e(srcset)}" '
         'imagesizes="(min-width: 1024px) 52vw, (min-width: 768px) 88vw, 100vw" fetchpriority="high">'
         '<link rel="stylesheet" href="assets/site/css/clearglass.css">'
+        '<link rel="stylesheet" href="assets/site/css/aegis.css">'
         "<script>document.documentElement.classList.replace('no-js','js')</script>"
         '<script defer src="assets/site/js/clearglass.js"></script>'
+        '<script defer src="assets/site/js/aegis.js"></script>'
         f'<script type="application/ld+json">{jsonld}</script>'
         "</head>"
     )
@@ -537,7 +539,7 @@ def page(site: SiteConfig, year: int) -> str:
         "Do not edit by hand: edit the config and rebuild. -->\n"
         '<html lang="en-CA" class="no-js">'
         f"{head(site)}"
-        '<body id="top">'
+        '<body id="top" data-aegis="glass lighting motion radar telemetry">'
         '<a class="skip-link" href="#main">Skip to main content</a>'
         '<div class="backdrop" aria-hidden="true"></div>'
         f"{utility_strip(site)}"

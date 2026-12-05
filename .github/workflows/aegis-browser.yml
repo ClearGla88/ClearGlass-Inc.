@@ -1,0 +1,41 @@
+name: AEGIS browser verification
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'assets/site/**'
+      - 'assets/css/mission-control.css'
+      - 'assets/js/mission-control.js'
+      - 'mission-control.html'
+      - 'index.html'
+      - 'tests/browser/**'
+      - '.github/workflows/aegis-browser.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Validate generated homepage
+        run: python3 website/build.py --check
+      - name: Install locked browser testing dependency
+        working-directory: tests/browser
+        run: npm ci --ignore-scripts
+      - name: Prepare browser engines
+        working-directory: tests/browser
+        run: ./node_modules/.bin/playwright-core install --with-deps chromium firefox webkit
+      - name: Audit the site served from the Pages artifact
+        run: |
+          set -eu
+          python3 tools/build_pages_site.py --out "$RUNNER_TEMP/clearglass-site"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/clearglass-site" &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --silent --retry 5 --retry-connrefused http://127.0.0.1:8765/ >/dev/null
+          for engine in chromium firefox webkit; do
+            AUDIT_ENGINE="$engine" node tests/browser/homepage-audit.mjs
+          done

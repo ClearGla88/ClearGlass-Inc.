@@ -1,0 +1,55 @@
+/* Static surfaces remain readable when the optional controller is unavailable. */
+[data-aegis] {
+  --cg-reflection: rgba(124, 238, 255, .14);
+  --cg-blackglass: #11151d;
+  --cg-enter: 640ms;
+  --cg-ease: cubic-bezier(.22, 1, .36, 1);
+}
+[data-aegis~="glass"] :is(.capability, .sentinel__bar) {
+  background: linear-gradient(135deg, var(--cg-reflection), transparent 60%), var(--cg-blackglass);
+  border-color: var(--line-cyan);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .12);
+}
+[data-aegis~="lighting"] .capability:focus-within,
+[data-aegis~="lighting"] .sentinel[open] .sentinel__bar { border-color: var(--cyan); }
+[data-aegis~="lighting"] .hero__scan {
+  background-image: linear-gradient(90deg, transparent 98%, var(--cg-reflection) 98%),
+    linear-gradient(transparent 98%, var(--cg-reflection) 98%),
+    linear-gradient(0deg, var(--bg), transparent 30%);
+  background-size: 3rem 3rem, 3rem 3rem, auto;
+}
+[data-aegis] .site-nav [aria-current="location"] {
+  text-decoration: underline;
+  text-decoration-color: var(--cyan);
+  text-underline-offset: .42em;
+}
+[data-aegis] .cg-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  pointer-events: none;
+  background: var(--cyan);
+  transform-origin: left;
+  transform: scaleX(var(--cg-progress, 0));
+}
+/* Suspension is the default; observation opts visible, capable devices in. */
+[data-aegis] :is(.radar__sweep, .sentinel__dot) { animation-play-state: paused; }
+[data-aegis~="radar"][data-level="full"] .sentinel[data-visible] :is(.radar__sweep, .sentinel__dot) {
+  animation-play-state: running; animation-iteration-count: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-aegis~="motion"][data-level="full"][data-boot] .hero__scan {
+    animation: cg-acquire var(--cg-enter) var(--cg-ease) 100ms both;
+  }
+  [data-aegis~="motion"][data-level="full"][data-boot] .hero__frame {
+    animation: cg-edge var(--cg-enter) var(--cg-ease) 220ms both;
+  }
+  [data-aegis~="motion"][data-level="full"] .capability[data-reveal] {
+    animation: cg-edge var(--cg-enter) var(--cg-ease);
+  }
+}
+@keyframes cg-acquire { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes cg-edge { from { border-color: var(--cyan); } }
+@media (forced-colors: active) {
+  [data-aegis] .cg-progress { background: Highlight; }
+}

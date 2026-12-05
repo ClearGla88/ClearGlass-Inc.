@@ -279,6 +279,7 @@ SITE = SiteConfig(
     # (tests/test_homepage.py FORBIDDEN). Passing is not a fact-check: review
     # each page before relying on it, and edit this list freely.
     explore=(
+        Link("Mission Control", "mission-control.html"),
         Link("Pricing and engagements", "pricing.html"),
         Link("SMB Cyber Trust Kit", "smb-cyber-trust-kit.html"),
         Link("Environmental cyber-risk", "environmental-cyber-risk.html"),

@@ -27,7 +27,7 @@
 <meta name="twitter:title" content="Mission Control | ClearGlass Inc."/>
 <meta name="twitter:description" content="ClearGlass Inc. Mission Control — operational portfolio for AI automation, cyber defense, deployments, engineering systems and autonomous workflows."/>
 </head>
-<body>
+<body data-aegis="motion">
   <a class="skip-link" href="#mission-gallery">Skip to missions</a>
 
   <header class="mc-hero" id="command-deck">
@@ -37,11 +37,11 @@
     <div class="mc-shell mc-hero__content">
       <div class="mc-topline">
         <a class="mc-brand" href="./" aria-label="Return to ClearGlass Inc. homepage">CLEARGLASS INC. // MISSION CONTROL</a>
-        <button class="mc-theme-toggle" type="button" aria-pressed="false" aria-label="Switch to light technical theme">
+        <button hidden class="mc-theme-toggle" type="button" aria-pressed="false" aria-label="Switch to light technical theme">
           <span aria-hidden="true">◐</span><span class="mc-theme-toggle__label">LIGHT TECHNICAL</span>
         </button>
       </div>
-      <div class="mc-status"><span class="mc-status__dot" aria-hidden="true"></span> ACTIVE OPERATIONS</div>
+      <div class="mc-status"><span class="mc-status__dot" aria-hidden="true"></span> PROJECT ARCHIVE</div>
       <p class="mc-kicker">OPERATIONAL PORTFOLIO // AI • CYBER • AUTOMATION • DEPLOYMENT</p>
       <h1>Engineering missions.<br><span>Measured outcomes.</span></h1>
       <p class="mc-hero__lede">A cinematic operating record of ClearGlass systems, deployments, cyber-defense work and autonomous engineering workflows.</p>
@@ -61,19 +61,23 @@
       <div class="mc-shell">
         <div class="mc-section__head mc-reveal">
           <div><p class="mc-kicker">MISSION ARCHIVE</p><h2>Operational Gallery</h2></div>
-          <p>Filter the archive by classification, operational state, year, mission title or technology.</p>
+          <p>Browse the project pages or filter by title and classification.</p>
         </div>
 
-        <form class="mc-filters mc-reveal" id="mission-filters" role="search">
+        <form hidden class="mc-filters mc-reveal" id="mission-filters" role="search">
           <label>Search<input id="mission-search" type="search" placeholder="Mission or technology" autocomplete="off"></label>
           <label>Classification<select id="classification-filter"><option value="all">All classifications</option></select></label>
-          <label>Status<select id="status-filter"><option value="all">All statuses</option></select></label>
-          <label>Year<select id="year-filter"><option value="all">All years</option></select></label>
+          <label hidden>Status<select id="status-filter"><option value="all">All statuses</option></select></label>
+          <label hidden>Year<select id="year-filter"><option value="all">All years</option></select></label>
           <button class="mc-button mc-button--compact" type="reset">Reset</button>
         </form>
 
         <p class="mc-results-count" id="mission-results-count" aria-live="polite"></p>
-        <div class="mc-gallery" id="mission-grid"></div>
+        <div class="mc-gallery" id="mission-grid">
+          <article data-category="Intelligence"><h3><a href="agentmesh.html">PERCIVAL Agent Mesh</a></h3><p>Open-source intelligence orchestration.</p></article>
+          <article data-category="Cybersecurity"><h3><a href="smb-cyber-trust-kit.html">SMB Cyber Trust Kit</a></h3><p>Plain-language cyber resilience for small businesses.</p></article>
+          <article data-category="Cybersecurity"><h3><a href="environmental-cyber-risk.html">Environmental Cyber-Risk</a></h3><p>Explore the ClearGlass Artemis environmental cyber-risk page.</p></article>
+        </div>
         <div class="mc-empty" id="mission-empty" hidden>No missions match the current filters.</div>
       </div>
     </section>
@@ -102,7 +106,7 @@
   <script defer src="/logo-badge.js"></script>
   <script defer src="/assets/js/future-buttons.js"></script>
   <script defer src="/assets/js/cg-design-system.js"></script>
-  <script src="assets/js/missions.js"></script>
+  <script defer src="assets/site/js/aegis.js"></script>
   <script src="assets/js/mission-control.js"></script>
 <!-- cg-related:start -->
 <aside id="cg-related">

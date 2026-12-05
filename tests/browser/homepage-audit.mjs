@@ -1,5 +1,5 @@
 // Homepage audit: layout, navigation, keyboard and motion checks for index.html
-// at 320, 375, 390, 768, 1024 and 1440 px, plus a no-JavaScript pass.
+// at 15 widths from 320 to 2560 px, plus a no-JavaScript pass.
 //
 //   python3 -m http.server 8765 --bind 127.0.0.1 &      # repository root
 //   node tests/browser/homepage-audit.mjs [screenshot-dir]
@@ -11,17 +11,19 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const engines = createRequire(import.meta.url)('playwright-core');
+const engine = process.env.AUDIT_ENGINE || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(engine)) throw new Error('Unsupported audit engine');
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
 const SHOTS = process.argv[2] || '';
 const AXE = process.env.AXE && fs.existsSync(process.env.AXE) ? fs.readFileSync(process.env.AXE, 'utf8') : '';
-const WIDTHS = [320, 375, 390, 768, 1024, 1440];
+const WIDTHS = [320, 360, 375, 390, 412, 430, 768, 820, 1024, 1280, 1366, 1440, 1600, 1920, 2560];
 
 const failures = [];
 const notes = [];
 const fail = (where, msg) => failures.push(`[${where}] ${msg}`);
 
-const browser = await chromium.launch();
+const browser = await engines[engine].launch();
 
 async function open(width, opts = {}) {
   const ctx = await browser.newContext({
@@ -106,6 +108,8 @@ for (const width of WIDTHS) {
       header: document.querySelector('.site-header').getBoundingClientRect().bottom,
       heading: document.querySelector(`#${i} h2`).getBoundingClientRect().top,
     }), id);
+    const marker = page.locator('.site-nav [aria-current="location"]');
+    if (await marker.getAttribute('href', { timeout: 2000 }) !== '#' + id) fail(where, 'section marker disagrees with #' + id);
     if (pos.heading < pos.header - 1) fail(where, `#${id} heading hidden under header (${pos.heading} < ${pos.header})`);
   }
   await page.evaluate(() => { history.replaceState(null, '', location.pathname); scrollTo({ top: 0, behavior: 'instant' }); });
@@ -122,6 +126,29 @@ for (const width of WIDTHS) {
     res.violations.forEach(v => fail(`${where} axe`, `${v.id} (${v.impact}): ${v.nodes.length} node(s): ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(', ')}`));
     notes.push(`[${where}] axe: ${res.violations.length} violations, ${res.passes.length} rules passed, ${res.incomplete.length} need manual review`);
   }
+  await ctx.close();
+}
+
+// Real project links remain navigable even when the optional controller fails.
+{
+  const { ctx, page } = await open(390);
+  await page.goto(new URL('mission-control.html', BASE).href);
+  const cards = page.locator('#mission-grid article:visible');
+  const total = await cards.count();
+  if (total < 1) fail('gallery', 'no accessible project cards');
+  await page.locator('#mission-search').fill('no-matching-reference-827');
+  if (await cards.count() || !await page.locator('#mission-empty').isVisible()) fail('gallery', 'empty search');
+  await page.locator('#mission-filters button[type="reset"]').click();
+  if (await cards.count() !== total) fail('gallery', 'reset did not restore cards');
+  await page.locator('#classification-filter').selectOption('Intelligence');
+  if (!(await cards.count()) || await cards.count() === total) fail('gallery', 'classification filter did not narrow cards');
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open(390, { js: false });
+  await page.goto(new URL('mission-control.html', BASE).href);
+  if (!(await page.locator('#mission-grid a:visible').count())) fail('gallery', 'no project links without JavaScript');
+  if (await page.locator('#mission-filters').isVisible()) fail('gallery', 'inert filter form visible without JavaScript');
   await ctx.close();
 }
 
@@ -176,6 +203,8 @@ for (const width of WIDTHS) {
     scroll: getComputedStyle(document.documentElement).scrollBehavior,
   }));
   if (m.sweep !== 'none' || m.dot !== 'none') fail(where, `animations still set: ${JSON.stringify(m)}`);
+  if (await page.locator('body').getAttribute('data-level') !== 'minimal') fail(where, 'governor ignored reduced motion');
+  if (await page.locator('[data-boot]').count()) fail(where, 'decorative boot ran under reduced motion');
   if (m.scroll !== 'auto') fail(where, `scroll-behavior is ${m.scroll}`);
   const { ctx: c2, page: p2 } = await open(1440);
   const running = await p2.evaluate(() => getComputedStyle(document.querySelector('.radar__sweep')).animationName);
