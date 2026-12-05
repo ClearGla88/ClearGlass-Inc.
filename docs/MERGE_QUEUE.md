@@ -11,12 +11,17 @@ itself is **not switched on**: that is a repository setting the owner changes.
   Baseline CI there, so a pull request is tested against what `main` will look
   like after it lands, not against the `main` it branched from.
 - Baseline CI ends with a `Merge gate` job. It needs every other Baseline CI
-  job, runs even when one of them fails, and fails unless each one succeeded or
-  was skipped. Require this one check instead of listing each job, so adding or
-  renaming a job does not break branch protection.
+  job and runs even when one of them fails. Every job must succeed except that
+  `dependency-review` may be skipped on `push`, `merge_group` or
+  `workflow_dispatch`. Unexpected skips, failures and cancellations block the
+  gate, including a skipped dependency review on a pull request. Require this
+  one check instead of listing each job, so adding or renaming a job does not
+  break branch protection.
 - `tests/test_merge_gate.py` fails the build if a Baseline CI job is missing
   from the gate, if `merge_group` is removed, if `merge_group` is paired with a
-  `paths` filter anywhere, or if the Pages deploy is wired to the queue.
+  `paths` filter anywhere, or if the Pages deploy is wired to the queue. It also
+  executes the actual gate script against synthetic job results to verify that
+  only the explicitly allowed dependency-review skips pass.
 
 ## What it does not cover
 
