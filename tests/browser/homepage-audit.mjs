@@ -11,7 +11,9 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const engines = createRequire(import.meta.url)('playwright-core');
+const engine = process.env.AUDIT_ENGINE || 'chromium';
+if (!['chromium', 'firefox', 'webkit'].includes(engine)) throw new Error('Unsupported audit engine');
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
 const SHOTS = process.argv[2] || '';
 const AXE = process.env.AXE && fs.existsSync(process.env.AXE) ? fs.readFileSync(process.env.AXE, 'utf8') : '';
@@ -21,7 +23,7 @@ const failures = [];
 const notes = [];
 const fail = (where, msg) => failures.push(`[${where}] ${msg}`);
 
-const browser = await chromium.launch();
+const browser = await engines[engine].launch();
 
 async function open(width, opts = {}) {
   const ctx = await browser.newContext({
@@ -124,6 +126,29 @@ for (const width of WIDTHS) {
     res.violations.forEach(v => fail(`${where} axe`, `${v.id} (${v.impact}): ${v.nodes.length} node(s): ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(', ')}`));
     notes.push(`[${where}] axe: ${res.violations.length} violations, ${res.passes.length} rules passed, ${res.incomplete.length} need manual review`);
   }
+  await ctx.close();
+}
+
+// Real project links remain navigable even when the optional controller fails.
+{
+  const { ctx, page } = await open(390);
+  await page.goto(new URL('mission-control.html', BASE).href);
+  const cards = page.locator('#mission-grid article:visible');
+  const total = await cards.count();
+  if (total < 1) fail('gallery', 'no accessible project cards');
+  await page.locator('#mission-search').fill('no-matching-reference-827');
+  if (await cards.count() || !await page.locator('#mission-empty').isVisible()) fail('gallery', 'empty search');
+  await page.locator('#mission-filters button[type="reset"]').click();
+  if (await cards.count() !== total) fail('gallery', 'reset did not restore cards');
+  await page.locator('#classification-filter').selectOption('Intelligence');
+  if (!(await cards.count()) || await cards.count() === total) fail('gallery', 'classification filter did not narrow cards');
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open(390, { js: false });
+  await page.goto(new URL('mission-control.html', BASE).href);
+  if (!(await page.locator('#mission-grid a:visible').count())) fail('gallery', 'no project links without JavaScript');
+  if (await page.locator('#mission-filters').isVisible()) fail('gallery', 'inert filter form visible without JavaScript');
   await ctx.close();
 }
 
