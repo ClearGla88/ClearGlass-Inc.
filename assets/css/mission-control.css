@@ -372,6 +372,9 @@ a { color: rgb(var(--cg-neon-primary)); }
 body.mc-light {
   color-scheme: light;
   --cg-bg-0: #edf4f6;
+  --cg-bg-1: #e2edf0;
+  --cg-neon-secondary: 62, 65, 135;
+  --cg-neon-accent: 93, 40, 115;
   --cg-text: #152330;
   --cg-text-muted: #334858;
   --cg-text-dim: #425463;
