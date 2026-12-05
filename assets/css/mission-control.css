@@ -5,11 +5,7 @@
    the Neon Glass System tokens (cg-design-system.css + glass.css); the page's
    own BEM classes are styled here and the markup is untouched.
 
-   The mission data and behaviour (assets/js/missions.js, mission-control.js)
-   are still not in this repository. Until they are, the metric strip,
-   gallery and timeline are empty: the metric strip and the filters are
-   hidden, and the gallery and timeline say there is nothing to show. When
-   the scripts populate them, these rules switch off on their own. */
+   Project references render as HTML. The filter controller reads their metadata. */
 
 html { background: var(--cg-bg-0); color-scheme: dark; }
 body {
@@ -360,3 +356,30 @@ a { color: rgb(var(--cg-neon-primary)); }
 @media (prefers-reduced-motion: reduce) {
   .mc-hero__scan { display: none; }
 }
+
+/* Enhancement controls appear after their handlers are installed. */
+.mc-filters[hidden], .mc-filters [hidden], .mc-theme-toggle[hidden] { display: none; }
+.mc-gallery article { padding: clamp(16px, 3vw, 28px); }
+.mc-gallery h3 { margin: 0; }
+.mc-gallery p { margin: .5em 0 0; }
+[data-aegis] .mc-hero__scan { animation-play-state: paused; }
+[data-aegis] .mc-status__dot::after { animation: none; }
+[data-level="full"][data-aegis~="motion"] .mc-hero[data-visible] .mc-hero__scan {
+  animation-play-state: running;
+  animation-duration: 3s;
+  animation-iteration-count: 1;
+}
+body.mc-light {
+  color-scheme: light;
+  --cg-bg-0: #edf4f6;
+  --cg-text: #152330;
+  --cg-text-muted: #334858;
+  --cg-text-dim: #425463;
+  --cg-neon-primary: 0, 92, 109;
+  --cg-focus-color: #005b9c;
+  --cg-glass-bg: #eef5f7;
+  --cg-glass-bg-elevated: #fff;
+  --cg-glass-border: #738697;
+  background: #edf4f6;
+}
+.mc-light :is(.mc-hero h1, .mc-section__head h2, .mc-kicker, .mc-status) { color: #16374a; }
