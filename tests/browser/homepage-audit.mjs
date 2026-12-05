@@ -1,5 +1,5 @@
 // Homepage audit: layout, navigation, keyboard and motion checks for index.html
-// at 320, 375, 390, 768, 1024 and 1440 px, plus a no-JavaScript pass.
+// at 15 widths from 320 to 2560 px, plus a no-JavaScript pass.
 //
 //   python3 -m http.server 8765 --bind 127.0.0.1 &      # repository root
 //   node tests/browser/homepage-audit.mjs [screenshot-dir]
@@ -15,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
 const SHOTS = process.argv[2] || '';
 const AXE = process.env.AXE && fs.existsSync(process.env.AXE) ? fs.readFileSync(process.env.AXE, 'utf8') : '';
-const WIDTHS = [320, 375, 390, 768, 1024, 1440];
+const WIDTHS = [320, 360, 375, 390, 412, 430, 768, 820, 1024, 1280, 1366, 1440, 1600, 1920, 2560];
 
 const failures = [];
 const notes = [];
@@ -106,6 +106,8 @@ for (const width of WIDTHS) {
       header: document.querySelector('.site-header').getBoundingClientRect().bottom,
       heading: document.querySelector(`#${i} h2`).getBoundingClientRect().top,
     }), id);
+    const marker = page.locator('.site-nav [aria-current="location"]');
+    if (await marker.getAttribute('href', { timeout: 2000 }) !== '#' + id) fail(where, 'section marker disagrees with #' + id);
     if (pos.heading < pos.header - 1) fail(where, `#${id} heading hidden under header (${pos.heading} < ${pos.header})`);
   }
   await page.evaluate(() => { history.replaceState(null, '', location.pathname); scrollTo({ top: 0, behavior: 'instant' }); });
@@ -176,6 +178,8 @@ for (const width of WIDTHS) {
     scroll: getComputedStyle(document.documentElement).scrollBehavior,
   }));
   if (m.sweep !== 'none' || m.dot !== 'none') fail(where, `animations still set: ${JSON.stringify(m)}`);
+  if (await page.locator('body').getAttribute('data-level') !== 'minimal') fail(where, 'governor ignored reduced motion');
+  if (await page.locator('[data-boot]').count()) fail(where, 'decorative boot ran under reduced motion');
   if (m.scroll !== 'auto') fail(where, `scroll-behavior is ${m.scroll}`);
   const { ctx: c2, page: p2 } = await open(1440);
   const running = await p2.evaluate(() => getComputedStyle(document.querySelector('.radar__sweep')).animationName);
