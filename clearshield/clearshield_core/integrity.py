@@ -17,21 +17,23 @@ Snapshot rules:
     are recorded by type and metadata, never opened (a FIFO would block and a
     device such as /dev/zero would never end).
   * Regular files are opened with O_NOFOLLOW | O_NONBLOCK relative to the
-    parent descriptor; ``fstat`` must match the checked identity, and size,
-    mtime and ctime must not change during the read. ctime cannot be set from
-    user space, so restoring mtime does not hide a change made mid-read.
-  * Size is capped (``integrity.max_file_bytes``) and reads are chunked.
+    parent descriptor. An inotify watch, metadata checks and a second hash
+    detect changes during collection; unavailable checks are reported as
+    errors rather than clean snapshots.
+  * Size is capped (``integrity.max_file_bytes``) and both reads are chunked.
 
 Limits (also in SECURITY.md): scans are periodic. A change made and reverted
 between two scans is not seen. A directory above a watched file that is
 replaced by another real directory (no symlink involved) is not reported by
 itself; the file then reads as ``replaced`` (info) or changed. A FUSE or
 network filesystem that never answers can still block a read. Root can defeat
-all of this.
+all of this. Inotify does not report every mmap or remote filesystem change;
+the second read reduces, but cannot eliminate, those races.
 """
 
 from __future__ import annotations
 
+import ctypes
 import errno
 import hashlib
 import os
@@ -53,6 +55,8 @@ _DIR_FLAGS = (
 )
 CHUNK = 1 << 20
 MAX_LINKS = 40  # the Linux kernel's own limit on symlinks in one lookup
+# IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF
+_INOTIFY_MASK = 0x00000002 | 0x00000004 | 0x00000008 | 0x00000400 | 0x00000800
 
 SEVERITY = {
     "content_changed": "high",
@@ -111,6 +115,54 @@ def _open_at(dir_fd: int, name: str, flags: int) -> int:
 
 def _readlink_at(dir_fd: int, name: str) -> str:
     return os.readlink(name, dir_fd=dir_fd)
+
+
+def _open_change_watch(fd: int) -> int:
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        init, add = libc.inotify_init1, libc.inotify_add_watch
+    except (OSError, AttributeError) as exc:
+        raise OSError(errno.ENOSYS, "inotify is unavailable") from exc
+    init.argtypes, init.restype = [ctypes.c_int], ctypes.c_int
+    add.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+    add.restype = ctypes.c_int
+    watch_fd = init(os.O_NONBLOCK | os.O_CLOEXEC)
+    if watch_fd < 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+    added = False
+    try:
+        if add(watch_fd, os.fsencode(f"/proc/self/fd/{fd}"), _INOTIFY_MASK) < 0:
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code))
+        added = True
+        return watch_fd
+    finally:
+        if not added:
+            os.close(watch_fd)
+
+
+def _change_event(watch_fd: int) -> bool:
+    try:
+        events = os.read(watch_fd, 4096)
+    except BlockingIOError:
+        return False
+    if not events:
+        raise OSError(errno.EIO, "file change watch returned no data")
+    return True
+
+
+def _hash_file(fd: int, max_bytes: int) -> str | None:
+    digest = hashlib.sha256()
+    total = 0
+    while True:
+        chunk = os.read(fd, CHUNK)
+        if not chunk:
+            return digest.hexdigest()
+        total += len(chunk)
+        if total > max_bytes:
+            return None
+        digest.update(chunk)
 
 
 class _Stop(Exception):
@@ -230,25 +282,36 @@ def _snapshot_at(dir_fd: int, name: str, max_bytes: int) -> dict[str, Any]:
         fst = os.fstat(fd)
         if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino) or not stat.S_ISREG(fst.st_mode):
             return {**snap, "status": "raced", "error": "path replaced between lstat and open"}
-        digest = hashlib.sha256()
-        total = 0
-        while True:
-            try:
-                chunk = os.read(fd, CHUNK)
-            except OSError as exc:
-                return {**snap, "status": "error", "error": exc.strerror or str(exc)}
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > max_bytes:
+        try:
+            watch_fd = _open_change_watch(fd)
+        except OSError as exc:
+            return {**snap, "status": "error", "error": f"cannot start file change watch: {exc.strerror or exc}"}
+        try:
+            fst = os.fstat(fd)
+            metadata = _meta(fst)
+            snap.update(metadata)
+            if fst.st_size > max_bytes:
                 return {**snap, "status": "too_large"}
-            digest.update(chunk)
-        after = os.fstat(fd)
-        if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (fst.st_size, fst.st_mtime_ns, fst.st_ctime_ns):
-            return {**snap, "status": "raced", "error": "file changed while being read"}
+            digest = ""
+            for attempt in range(2):
+                if attempt:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                current = _hash_file(fd, max_bytes)
+                if current is None:
+                    return {**snap, "status": "too_large"}
+                after = os.fstat(fd)
+                if (_meta(after) != metadata
+                        or (after.st_mtime_ns, after.st_ctime_ns) != (fst.st_mtime_ns, fst.st_ctime_ns)
+                        or (attempt and current != digest) or _change_event(watch_fd)):
+                    return {**snap, "status": "raced", "error": "file changed while being read"}
+                digest = current
+        finally:
+            os.close(watch_fd)
+    except OSError as exc:
+        return {**snap, "status": "error", "error": exc.strerror or str(exc)}
     finally:
         os.close(fd)
-    snap["sha256"] = digest.hexdigest()
+    snap["sha256"] = digest
     return snap
 
 
@@ -296,16 +359,23 @@ def _parent_change(path: str, base: dict, cur: dict) -> list[dict]:
 def compare_one(path: str, base: dict | None, cur: dict) -> list[dict]:
     """Findings for one path. Content changes are kept apart from collection errors."""
     if base is None:
-        return [_finding("not_in_baseline", path, current_status=cur["status"])]
-    return _parent_change(path, base, cur) + _compare_object(path, base, cur)
+        findings = [_finding("not_in_baseline", path, current_status=cur["status"])]
+    else:
+        findings = _parent_change(path, base, cur)
+    status = cur["status"]
+    if status in ("unreadable", "error", "raced"):
+        kind = "unreadable" if status == "unreadable" else "collection_error"
+        findings.append(_finding(kind, path, status=status, error=cur.get("error")))
+    elif base is None and status == "too_large":
+        findings.append(_finding("too_large", path, baseline_status=None, current_status=status))
+    elif base is not None:
+        findings.extend(_compare_object(path, base, cur))
+    return findings
 
 
 def _compare_object(path: str, base: dict, cur: dict) -> list[dict]:
 
     b_status, c_status = base["status"], cur["status"]
-    if c_status in ("unreadable", "error", "raced"):
-        kind = "unreadable" if c_status == "unreadable" else "collection_error"
-        return [_finding(kind, path, status=c_status, error=cur.get("error"))]
     if c_status == "too_large" or b_status == "too_large":
         if c_status == b_status == "too_large" and base.get("size") == cur.get("size"):
             return []

@@ -5,6 +5,7 @@ permission failures and a microphone; test_entrypoint.py runs the real script.""
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -61,6 +62,60 @@ def test_unreadable_is_reported_as_collection_problem(initialized, run, monkeypa
     assert code == 1 and kinds(out) == ["unreadable"]
 
 
+def test_unavailable_change_watch_is_reported_as_collection_problem(initialized, run, monkeypatch):
+    def unavailable(_fd):
+        raise OSError(errno.ENOSPC, "watch limit reached")
+
+    monkeypatch.setattr(integrity, "_open_change_watch", unavailable)
+    code, out, _ = run("scan", "--json")
+    finding = json.loads(out)["findings"][0]
+    assert code == 1 and finding["kind"] == "collection_error"
+    assert finding["detail"]["status"] == "error" and "watch" in finding["detail"]["error"]
+
+
+def test_unavailable_watch_on_new_path_is_a_collection_problem(initialized, run, tmp_path, monkeypatch):
+    extra = tmp_path / "extra.conf"
+    extra.write_text("x")
+    assert run("watch", "--add", str(extra))[0] == 0
+    expected = extra.stat()
+    real_watch = integrity._open_change_watch
+
+    def unavailable_for_extra(fd):
+        st = os.fstat(fd)
+        if (st.st_dev, st.st_ino) == (expected.st_dev, expected.st_ino):
+            raise OSError(errno.ENOSPC, "watch limit reached")
+        return real_watch(fd)
+
+    monkeypatch.setattr(integrity, "_open_change_watch", unavailable_for_extra)
+    code, out, _ = run("scan", "--json")
+    findings = json.loads(out)["findings"]
+    assert code == 1
+    assert {f["kind"] for f in findings} == {"not_in_baseline", "collection_error"}
+    error = next(f for f in findings if f["kind"] == "collection_error")
+    assert error["path"] == str(extra) and "watch" in error["detail"]["error"]
+
+
+def test_baseline_json_reports_unavailable_watch(state_dir, run, tmp_path, monkeypatch):
+    watched = tmp_path / "watched.conf"
+    watched.write_text("x")
+    assert run("init", "--watch", str(watched))[0] == 0
+    set_config(state_dir, listeners={"enabled": False}, auth={"enabled": False})
+
+    def unavailable(_fd):
+        raise OSError(errno.ENOSPC, "watch limit reached")
+
+    monkeypatch.setattr(integrity, "_open_change_watch", unavailable)
+    code, out, _ = run("baseline", "--json")
+    result = json.loads(out)
+    assert code == 0
+    assert len(result["file_problems"]) == 1
+    problem = result["file_problems"][0]
+    assert problem["path"] == str(watched) and problem["status"] == "error"
+    assert "watch" in problem["error"]
+    saved = load_state(state_dir, audit.load_keyring(state_dir))["baseline"]["files"][str(watched)]
+    assert saved["status"] == "error"
+
+
 def test_scan_requires_baseline(state_dir, run, tmp_path):
     run("init", "--watch", str(tmp_path))
     code, _, err = run("scan")
@@ -78,7 +133,8 @@ def test_baseline_replacement_controls(initialized, run):
     st = load_state(initialized.state_dir, audit.load_keyring(initialized.state_dir))
     assert st["baseline"]["id"] == first
     code, out, _ = run("baseline", "--replace", "--yes", "--json")
-    assert code == 0 and json.loads(out)["replaced"] == first
+    result = json.loads(out)
+    assert code == 0 and result["replaced"] == first and result["file_problems"] == []
     st = load_state(initialized.state_dir, audit.load_keyring(initialized.state_dir))
     assert st["previous_baseline"]["id"] == first and st["baseline"]["id"] != first
     assert run("scan")[0] == 0
