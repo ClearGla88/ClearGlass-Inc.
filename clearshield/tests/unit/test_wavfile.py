@@ -3,6 +3,7 @@ against an independent stdlib reference before this implementation existed."""
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import struct
@@ -11,7 +12,7 @@ import pytest
 
 from clearshield_core.config import default_config
 from clearshield_core.errors import AudioError
-from clearshield_core.wavfile import analyze_file
+from clearshield_core.wavfile import analyze_file, parse_header
 from cs_testlib import tone
 
 AUDIO = default_config()["audio"]
@@ -176,6 +177,12 @@ def test_too_short(tmp_path):
     bad.write_bytes(b"RIFF")
     with pytest.raises(AudioError, match="too short"):
         analyse(str(bad))
+
+
+def test_fmt_chunk_short_read_after_size_check_is_rejected():
+    raw = b"RIFF" + struct.pack("<I", 32) + b"WAVEfmt " + struct.pack("<I", 16) + b"\x01"
+    with pytest.raises(AudioError, match="fmt chunk is truncated"):
+        parse_header(io.BytesIO(raw), len(raw) + 15)
 
 
 def test_inconsistent_block_align_rejected(tmp_path):

@@ -40,7 +40,7 @@ jobs:
         working-directory: clearglass-agent-office
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a # 16.16
         env:
           # Throwaway CI database on the runner's private network; not a secret.
           POSTGRES_USER: office_ci

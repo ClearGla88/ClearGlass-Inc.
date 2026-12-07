@@ -123,7 +123,10 @@ def parse_header(fh: Any, file_size: int) -> WavInfo:
                 raise AudioError(f"fmt chunk has invalid size {size}")
             if body + size > file_size:
                 raise AudioError("fmt chunk is truncated")
-            fmt = _parse_fmt(fh.read(size))
+            fmt_body = fh.read(size)
+            if len(fmt_body) != size:
+                raise AudioError("fmt chunk is truncated")
+            fmt = _parse_fmt(fmt_body)
         elif chunk_id == b"data":
             if fmt is None:
                 raise AudioError("data chunk appears before the fmt chunk")

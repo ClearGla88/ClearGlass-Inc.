@@ -9,8 +9,11 @@ interleavings are caught, not that every race is eliminated.
 
 from __future__ import annotations
 
+import errno
+import mmap
 import os
 import signal
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +28,23 @@ def kinds(findings):
 
 def snap(path):
     return integrity.snapshot(str(path), MAX)
+
+
+def hide_timestamp_changes(monkeypatch, path):
+    original = path.stat()
+    real_fstat = os.fstat
+
+    def unchanged_timestamps(fd):
+        st = real_fstat(fd)
+        if (st.st_dev, st.st_ino) != (original.st_dev, original.st_ino):
+            return st
+        return SimpleNamespace(
+            st_dev=st.st_dev, st_ino=st.st_ino, st_mode=st.st_mode,
+            st_uid=st.st_uid, st_gid=st.st_gid, st_size=st.st_size,
+            st_mtime_ns=original.st_mtime_ns, st_ctime_ns=original.st_ctime_ns,
+        )
+
+    monkeypatch.setattr(integrity.os, "fstat", unchanged_timestamps)
 
 
 @pytest.fixture
@@ -167,6 +187,121 @@ def test_a_change_during_the_read_with_mtime_restored_is_still_raced(tree, monke
     monkeypatch.setattr(integrity.os, "read", read_and_tamper)
     s = integrity.snapshot(str(target), 4 * MAX)  # larger than one read chunk
     assert s["status"] == "raced" and "changed while being read" in s["error"]
+
+
+def test_same_timestamp_write_to_already_read_bytes_is_not_reported_clean(tree, monkeypatch):
+    target = tree / "etc" / "app.conf"
+    target.write_bytes(b"A" * (integrity.CHUNK + 10))
+    baseline = integrity.snapshot(str(target), 4 * MAX)
+    original = target.stat()
+    real_read = os.read
+    changed = False
+
+    def read_and_tamper(fd, n):
+        nonlocal changed
+        data = real_read(fd, n)
+        if data and not changed:
+            changed = True
+            with target.open("r+b") as fh:
+                fh.write(b"B")
+            os.utime(target, ns=(original.st_atime_ns, original.st_mtime_ns))
+        return data
+
+    hide_timestamp_changes(monkeypatch, target)
+    monkeypatch.setattr(integrity.os, "read", read_and_tamper)
+    current = integrity.snapshot(str(target), 4 * MAX)
+
+    assert changed
+    assert current["status"] == "raced"
+    assert kinds(integrity.compare_one(str(target), baseline, current)) == [("collection_error", "medium")]
+
+
+def test_mmap_change_to_already_read_bytes_is_not_reported_clean(tree, monkeypatch):
+    target = tree / "etc" / "app.conf"
+    target.write_bytes(b"A" * (integrity.CHUNK + 10))
+    baseline = integrity.snapshot(str(target), 4 * MAX)
+    real_read = os.read
+    changed = False
+
+    with target.open("r+b") as fh, mmap.mmap(fh.fileno(), 0) as mapped:
+        def read_and_tamper(fd, n):
+            nonlocal changed
+            data = real_read(fd, n)
+            if data and not changed:
+                changed = True
+                mapped[0:1] = b"B"
+            return data
+
+        hide_timestamp_changes(monkeypatch, target)
+        monkeypatch.setattr(integrity.os, "read", read_and_tamper)
+        current = integrity.snapshot(str(target), 4 * MAX)
+
+    assert changed
+    assert current["status"] == "raced"
+    assert kinds(integrity.compare_one(str(target), baseline, current)) == [("collection_error", "medium")]
+
+
+def test_unreported_metadata_change_with_unchanged_timestamps_is_raced(tree, monkeypatch):
+    target = tree / "etc" / "app.conf"
+    target.chmod(0o600)
+    real_read = os.read
+    changed = False
+
+    def read_and_chmod(fd, n):
+        nonlocal changed
+        data = real_read(fd, n)
+        if data and not changed:
+            changed = True
+            target.chmod(0o644)
+        return data
+
+    hide_timestamp_changes(monkeypatch, target)
+    monkeypatch.setattr(integrity.os, "read", read_and_chmod)
+    monkeypatch.setattr(integrity, "_change_event", lambda _fd: False)
+    current = snap(target)
+    assert changed and current["status"] == "raced"
+
+
+def test_unavailable_change_monitor_is_a_collection_error(tree, monkeypatch):
+    target = tree / "etc" / "app.conf"
+
+    def unavailable(_fd):
+        raise OSError(errno.ENOSPC, "watch limit reached")
+
+    monkeypatch.setattr(integrity, "_open_change_watch", unavailable, raising=False)
+    current = snap(target)
+    assert current["status"] == "error" and "watch" in current["error"]
+    assert "sha256" not in current
+
+
+def test_failed_watch_setup_does_not_leak_descriptors():
+    before = len(os.listdir("/proc/self/fd"))
+    for _ in range(10):
+        with pytest.raises(OSError) as exc:
+            integrity._open_change_watch(-1)
+        assert exc.value.errno == errno.ENOENT
+    assert len(os.listdir("/proc/self/fd")) == before
+
+
+def test_verification_read_failure_is_a_collection_error(tree, monkeypatch):
+    target = tree / "etc" / "app.conf"
+    original = target.stat()
+    real_read, real_fstat = os.read, os.fstat
+    reads = 0
+
+    def fail_verification(fd, n):
+        nonlocal reads
+        st = real_fstat(fd)
+        if (st.st_dev, st.st_ino) == (original.st_dev, original.st_ino):
+            reads += 1
+            if reads == 3:
+                raise OSError(errno.EIO, "verification read failed")
+        return real_read(fd, n)
+
+    monkeypatch.setattr(integrity.os, "read", fail_verification)
+    current = snap(target)
+    assert current["status"] == "error" and "verification read failed" in current["error"]
+    assert "sha256" not in current
 
 
 def test_device_files_and_fifos_are_recorded_without_being_opened(tree, monkeypatch):

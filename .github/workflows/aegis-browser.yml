@@ -12,12 +12,16 @@ on:
       - '.github/workflows/aegis-browser.yml'
 permissions:
   contents: read
+concurrency:
+  group: aegis-browser-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   audit:
+    name: Browser verification
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
       - name: Validate generated homepage

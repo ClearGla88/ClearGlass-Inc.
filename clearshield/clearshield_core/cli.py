@@ -371,7 +371,9 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         s.save()
     if args.json:
         emit_json({"baseline_id": new["id"], "files": len(files), "listeners": len(listener_ids),
-                   "replaced": old["id"] if old else None, "differences": sort_findings(diff)})
+                   "replaced": old["id"] if old else None, "differences": sort_findings(diff),
+                   "file_problems": [{"path": p, "status": snap["status"], "error": snap.get("error")}
+                                     for p, snap in problems.items()]})
     else:
         emit_lines([f"Baseline {new['id']} approved and recorded in the audit log."])
     return EXIT_OK

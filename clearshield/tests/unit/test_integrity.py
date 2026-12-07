@@ -193,3 +193,15 @@ def test_compare_reports_paths_removed_from_watch_and_new_paths(tmp_path):
     current = integrity.snapshot_all([str(b)], MAX)
     findings = integrity.compare(baseline, [str(b)], current)
     assert sorted(kinds(findings)) == ["not_in_baseline", "removed_from_watch"]
+
+
+@pytest.mark.parametrize(("status", "kind"), [
+    ("unreadable", "unreadable"),
+    ("error", "collection_error"),
+    ("raced", "collection_error"),
+    ("too_large", "too_large"),
+])
+def test_new_path_reports_collection_problems_in_addition_to_missing_baseline(status, kind):
+    findings = integrity.compare_one("/watched", None, {"status": status, "error": "problem"})
+    assert kinds(findings) == ["not_in_baseline", kind]
+    assert findings[1]["severity"] == "medium"

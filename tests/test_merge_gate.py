@@ -18,10 +18,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
-
-yaml = pytest.importorskip("yaml")
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -121,3 +121,26 @@ def test_merge_gate_rejects_unexpected_results(event, job, status):
 def test_merge_gate_rejects_all_skipped():
     result = _run_merge_gate("push", dict.fromkeys(GATE_JOBS, "skipped"))
     assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_missing_yaml_fails_collection_instead_of_skipping():
+    script = """
+import importlib.abc
+import sys
+import pytest
+
+class MissingYaml(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "yaml" or fullname.startswith("yaml."):
+            raise ModuleNotFoundError("No module named 'yaml'", name=fullname)
+        return None
+
+sys.meta_path.insert(0, MissingYaml())
+sys.exit(pytest.main(["-q", "--collect-only", "-p", "no:cacheprovider", "tests/test_merge_gate.py"]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "No module named 'yaml'" in result.stdout + result.stderr

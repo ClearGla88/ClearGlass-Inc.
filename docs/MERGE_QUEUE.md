@@ -21,7 +21,9 @@ itself is **not switched on**: that is a repository setting the owner changes.
   from the gate, if `merge_group` is removed, if `merge_group` is paired with a
   `paths` filter anywhere, or if the Pages deploy is wired to the queue. It also
   executes the actual gate script against synthetic job results to verify that
-  only the explicitly allowed dependency-review skips pass.
+  only the explicitly allowed dependency-review skips pass. PyYAML is a required
+  test dependency; if it is unavailable, test collection fails rather than
+  silently skipping these checks.
 
 ## What it does not cover
 
