@@ -231,6 +231,12 @@ The session length is bounded by `--seconds` and `audio.live.max_seconds`. Sampl
 | Linux smoke | `python3 tests/smoke/linux_smoke.py` | Real `/etc/hosts`, the real listener table and real auth sources, using a throwaway state directory. Run it as your monitoring user and as root. |
 | Manual deployment checks | RELEASE_CHECKLIST.md | Run by a person on each target host. |
 
+Optional parser checks use Atheris 3.1.0 and Hypothesis 6.170.32 in a separate
+test environment. From the repository root, run
+`PYTHONPATH=clearshield python -m pytest -q clearshield/fuzz/test_wav_properties.py`
+and `PYTHONPATH=clearshield python clearshield/fuzz/fuzz_wav_header.py -max_total_time=600`.
+Fuzzing is bounded testing, not proof that the parser is defect-free.
+
 ## Troubleshooting
 
 | Message | Cause and fix |

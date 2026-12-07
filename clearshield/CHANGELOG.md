@@ -2,6 +2,15 @@
 
 Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dates are UTC.
 
+## Unreleased
+
+- **File changes during hashing could be missed when timestamps collided.** Regular files are watched
+  with inotify and hashed twice; watch and verification failures are collection errors, including for
+  newly watched paths. JSON baseline output now includes `file_problems`. This requires inotify,
+  `/proc/self/fd` and seekable files, and doubles file-read I/O. See SECURITY.md for residual races.
+- A WAV format chunk truncated after the file-size check now raises `AudioError` instead of leaking
+  an unexpected `struct.error`.
+
 ## 1.0.0.dev2 — 2026-11-30 (unreleased)
 
 Release-hardening changes; see [AUDIT-2026-11-30.md](AUDIT-2026-11-30.md). Each defect below was reproduced against `1.0.0.dev1` before the fix, and has a regression test.
@@ -18,7 +27,8 @@ Release-hardening changes; see [AUDIT-2026-11-30.md](AUDIT-2026-11-30.md). Each 
 
 - SSH lines with unusable timestamps, rejected addresses or oversized length were dropped without a trace. Each is now counted (`auth_parse_failures`, `auth_format_unrecognized`).
 - Year-less syslog timestamps used today's DST offset and the process locale. A July line read in November was off by an hour. They now use the rules of the event's own date and an English month table.
-- Restoring a file's mtime after changing it mid-read went unnoticed. ctime is now checked too.
+- Restoring a file's mtime after changing it mid-read went unnoticed. ctime was added to the checks;
+  the later timestamp-collision limitation and mitigation are recorded above.
 - A process that exited during attribution looked like an owner with no executable. It is now marked as exited, and never counts as a different program.
 - Input overflows from the microphone were counted but not reported. Now `microphone_input_overflow` (low).
 - The scan footer said "uploaded nothing" even when a statement had been sent to a witness.
