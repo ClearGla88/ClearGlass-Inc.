@@ -56,7 +56,12 @@ def later():
 
 
 @pytest.fixture
-def run(capsys):
+def run(capsys, monkeypatch):
+    # The CLI reads the wall clock through cli.utcnow(). Pin it to NOW, the clock
+    # every fixture timestamp is built from, so consent and approval windows in
+    # those fixtures do not expire in real time.
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+
     def _run(*argv: str) -> tuple[int, str, str]:
         code = cli.main(list(argv))
         captured = capsys.readouterr()
