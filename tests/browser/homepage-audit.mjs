@@ -139,7 +139,14 @@ for (const width of WIDTHS) {
   await page.locator('#mission-search').fill('no-matching-reference-827');
   if (await cards.count() || !await page.locator('#mission-empty').isVisible()) fail('gallery', 'empty search');
   await page.locator('#mission-filters button[type="reset"]').click();
-  if (await cards.count() !== total) fail('gallery', 'reset did not restore cards');
+  // The reset event fires before the form clears its fields, so the gallery
+  // refilters in a later task. Allow it up to 2 s instead of reading once.
+  let restored = false;
+  for (let i = 0; i < 40 && !restored; i++) {
+    restored = await cards.count() === total && !await page.locator('#mission-empty').isVisible();
+    if (!restored) await page.waitForTimeout(50);
+  }
+  if (!restored) fail('gallery', 'reset did not restore cards');
   await page.locator('#classification-filter').selectOption('Intelligence');
   if (!(await cards.count()) || await cards.count() === total) fail('gallery', 'classification filter did not narrow cards');
   await ctx.close();
