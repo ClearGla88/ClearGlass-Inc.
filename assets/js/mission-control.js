@@ -33,7 +33,9 @@
   }
   form.addEventListener("input", filter);
   form.addEventListener("change", filter);
-  form.addEventListener("reset", () => queueMicrotask(filter));
+  // "reset" fires before the fields clear. After a click, microtasks run as soon
+  // as this listener returns, so wait a task to read the cleared values.
+  form.addEventListener("reset", () => setTimeout(filter));
   form.addEventListener("submit", event => event.preventDefault());
   filter();
   form.hidden = false;

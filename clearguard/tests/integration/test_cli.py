@@ -3,9 +3,16 @@ import os
 import subprocess
 import sys
 
-from cg_testlib import PKG_ROOT, base_config
+from cg_testlib import NOW, PKG_ROOT, base_config
+from clearguard_core import cli
 
 EXAMPLE_SCENARIO = os.path.join(PKG_ROOT, "examples", "scenario_design_walkthrough.json")
+
+
+def test_cli_reads_the_suite_clock(run):
+    # Fixture timestamps (consent, approvals) are built from NOW. In-process CLI
+    # calls must see that clock, or those windows expire in real time.
+    assert cli.utcnow() == NOW
 
 
 def test_startup_and_status(run):

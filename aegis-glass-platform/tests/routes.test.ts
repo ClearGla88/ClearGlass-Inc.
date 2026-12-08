@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { setRuntime } from "@/lib/runtime";
 import { resetRateLimits } from "@/lib/http";
@@ -105,8 +105,17 @@ describe("HTTP layer", () => {
     const cookie = await signIn("analyst");
     expect((await signal.POST(req("/api/risk/signal", { ...jsonBody({ viewId: "x", kind: "nope" }), cookie }))).status).toBe(400);
     const assetId = await assetIdByTitle(rig.rt, DEMO_TENANT, "Studio wall");
+    // The limiter counts hits in fixed one-minute windows aligned to the clock
+    // (lib/http.ts). Hold the clock still so the burst cannot straddle a window
+    // boundary and split its count across two windows, neither over the limit.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     let last = 0;
-    for (let i = 0; i < 95; i++) last = (await view.POST(req(`/api/assets/${assetId}/view`, { ...jsonBody({}), cookie }), params({ assetId }))).status;
+    try {
+      for (let i = 0; i < 95; i++) last = (await view.POST(req(`/api/assets/${assetId}/view`, { ...jsonBody({}), cookie }), params({ assetId }))).status;
+    } finally {
+      clock.mockRestore();
+    }
     expect(last).toBe(429);
   });
 
