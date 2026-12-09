@@ -10,6 +10,7 @@ fails if a new POST/PATCH route is added without the operator gate.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import sys
@@ -30,10 +31,11 @@ from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 from agent_core.approvals import ApprovalError, Principal  # noqa: E402
 from agent_core.models import Decision, Report, Simulation  # noqa: E402
 from agent_core.office import Office, OfficeError  # noqa: E402
-from agent_core.providers import provider_from_env  # noqa: E402
+from agent_core.providers import OfflineProvider, provider_from_env  # noqa: E402
 from agent_core.reports import compute_kpis  # noqa: E402
 from apps.api.security import RateLimiter, Settings, require_operator, require_viewer  # noqa: E402
 from apps.api.snapshot import build_snapshot  # noqa: E402
+from apps.worker.auto_start import INTERVAL_SECONDS, run_auto_start  # noqa: E402
 from memory_vault.vault import MemoryError_  # noqa: E402
 from policy_engine.engine import ActionRequest  # noqa: E402
 from revenue_ops.desk import RevenueConflict, RevenueError, RevenueNotFound  # noqa: E402
@@ -295,9 +297,16 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # noqa: ANN202
-        yield
-        if holder.get("owned"):
-            app.state.office.store.close()
+        stop = asyncio.Event()
+        worker = asyncio.create_task(run_auto_start(app.state.office, stop)) if app.state.auto_start else None
+        try:
+            yield
+        finally:
+            if worker is not None:
+                stop.set()
+                await worker  # wait before closing the shared SQLite connection
+            if holder.get("owned"):
+                app.state.office.store.close()
 
     if office is None:
         office = Office(
@@ -306,6 +315,9 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         holder["owned"] = True
     settings = settings or Settings.from_env(office.company().operator["id"])
     settings.validate()
+    auto_start = os.environ.get("OFFICE_AUTO_START") == "1"
+    if auto_start and (not settings.operator_token or not isinstance(office.provider, OfflineProvider)):
+        raise RuntimeError("Automatic startup requires operator authentication and the offline template provider")
 
     app = FastAPI(
         title="ClearGlass Agent Office API",
@@ -315,6 +327,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
     )
     app.state.office = office
     app.state.settings = settings
+    app.state.auto_start = auto_start
     app.state.limiter = RateLimiter(settings.mutations_per_minute)
     if settings.cors_origins:
         app.add_middleware(
@@ -378,7 +391,10 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
     # -- headquarters ---------------------------------------------------------------
     @app.get("/snapshot", tags=["headquarters"])
     def snapshot(request: Request, _: Principal = Viewer) -> dict[str, Any]:
-        return build_snapshot(_office(request))
+        return {
+            **build_snapshot(_office(request)),
+            "auto_start": {"enabled": request.app.state.auto_start, "interval_seconds": INTERVAL_SECONDS},
+        }
 
     @app.get("/kpis", tags=["headquarters"])
     def kpis(request: Request, _: Principal = Viewer) -> dict[str, Any]:

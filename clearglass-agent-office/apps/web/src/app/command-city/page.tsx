@@ -27,6 +27,7 @@ export default async function CommandCity() {
     <header><p className="mono text-xs tracking-widest text-accent">CLEARGLASS INC. / COMMAND CITY</p>
       <h1 className="mt-2 text-3xl font-semibold">Enterprise command center</h1>
       <p className="mt-2 text-dim">See Through Everything · {live ? "API snapshot" : "OFFLINE / fictional demo snapshot"} · {snap.generated_at}</p>
+      {live && <p className="mt-1 text-sm text-ink">{snap.auto_start?.enabled ? (snap.emergency.halted ? "Auto-start paused by emergency stop" : "Auto-start enabled · internal eligible jobs") : "Auto-start off · manual advance"}</p>}
       <p className="mt-1 text-sm text-dim">{live ? "Read-only snapshots refresh every 30 seconds while visible. This is not streaming telemetry." : "The offline snapshot does not refresh. Rehearse motion to preview the floor without running agents."}</p>
     </header>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{metrics.map(([name,value])=>
