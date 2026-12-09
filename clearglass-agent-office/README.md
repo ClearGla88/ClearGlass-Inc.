@@ -59,6 +59,21 @@ cd apps/web && npm ci
 OFFICE_API_URL=http://127.0.0.1:8000 npm run dev    # console on http://localhost:3000
 ```
 
+### Connected local console (no Docker or cloud account)
+
+From this directory, use Bash 4.3+, Python 3.11+, Node 22+ and curl:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+(cd apps/web && npm ci)
+OFFICE_PYTHON="$PWD/.venv/bin/python" bash infra/run-local-office.sh
+```
+
+Open `http://127.0.0.1:3000` and use the generated terminal passphrase. The API and console bind to loopback, share a persistent local SQLite data file, and use offline skills and the existing dry-run connectors. The launcher does not run or schedule jobs. From **Mission Control**, use **Run daily loop** to start the bundled demonstration. Visit **Approval Desk**, **Command City**, and **Audit Ledger** to see the same runtime state. Lime parcels on the belts reflect recorded completions from the latest five minutes, not agents still running. A dry-run receipt is labeled separately from an external action.
+
+Ctrl+C stops the stack. To start with a clean database, supply an unused file path via `OFFICE_LOCAL_DB`. Remove or back up the local data only at your discretion. Never expose this setup to the network or treat its SQLite runtime as a production deployment.
+
 Without `OFFICE_API_URL` the console renders the committed demo snapshot (fictional sample data) read-only.
 `python office.py demo` rebuilds that snapshot from a fresh deterministic run.
 

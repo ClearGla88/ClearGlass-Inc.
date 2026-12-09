@@ -32,7 +32,7 @@ export interface Task {
   depends_on: string[]; status: string; wave: number; attempts: number; error: string | null;
   approval_id: string | null; completed_at: string | null;
   output: {
-    summary?: string; artifact?: unknown;
+    summary?: string; artifact?: unknown; receipt?: { mode?: string };
     governance?: { outcome: string; tier: Tier; score: number; digest: string; trace: TraceStep[]; policy_version: string };
   } | null;
 }

@@ -34,8 +34,8 @@ function Robot({ color }: { color: string }) {
   </>;
 }
 
-export function AgentFlow({ visible, selected, select, demo, halted }: {
-  visible: AgentMarker[]; selected?: string; select: (id: string) => void; demo: boolean; halted: boolean;
+export function AgentFlow({ visible, selected, select, demo, halted, recentAgentIds }: {
+  visible: AgentMarker[]; selected?: string; select: (id: string) => void; demo: boolean; halted: boolean; recentAgentIds: string[];
 }) {
   const id = useId();
   const allowMotion = useSyncExternalStore(subscribeMotion, motionAllowed, () => false);
@@ -45,6 +45,7 @@ export function AgentFlow({ visible, selected, select, demo, halted }: {
   // Rehearsal never edits real or fixture status, including when refreshing into a real snapshot.
   const preview = demo && !halted && previewRequested;
   const sampleIds = new Set(preview ? visible.filter((a) => a.status === "idle").slice(0, 3).map((a) => a.id) : []);
+  const recent = new Set(demo ? [] : recentAgentIds);
   const moving = !halted && !paused && allowMotion;
   const rows = Math.ceil(visible.length / COLUMNS);
   const height = Math.max(180, rows * ROW_HEIGHT + 48);
@@ -107,6 +108,10 @@ export function AgentFlow({ visible, selected, select, demo, halted }: {
               <animateMotion path={route} dur={`${4.6 + (i % 4) * .52}s`} begin="0s" repeatCount="indefinite"/>
               <Robot color={rehearsal?"#e9b6ff":color}/>
             </g> : <g transform="translate(0 15)" pointerEvents="none"><Robot color={color}/></g>}
+            {recent.has(a.id) && <g data-flow-parcel="recorded-completion" pointerEvents="none">
+              {moving && <animateMotion path="M-29 46 H37 H-29" dur="5s" begin="0s" repeatCount="indefinite"/>}
+              <rect x={moving ? -4 : -33} y={moving ? -3 : 43} rx="2" width="8" height="6" fill="#b8f58a" stroke="#284426"/>
+            </g>}
             <text x="0" y="71" fill={color} textAnchor="middle" fontSize="10" fontFamily="monospace" letterSpacing=".4" pointerEvents="none">{a.status.replaceAll("_"," ")}</text>
           </g>;
         })}
