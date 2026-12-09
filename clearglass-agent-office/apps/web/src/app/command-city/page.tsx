@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getSnapshot } from "@/lib/snapshot";
 import { AgentCity } from "@/components/agent-city";
+import { recentCompletions } from "@/lib/office-activity";
 
 export default async function CommandCity() {
   const { snap, live } = await getSnapshot();
+  const completions = recentCompletions(snap, live);
   const agents = snap.agents.map(a => {
     const missions = snap.missions.filter(m => m.status === "active" && m.tasks.some(t => t.assignee === a.id));
     const tasks = missions.flatMap(m => m.tasks.filter(t => t.assignee === a.id));
@@ -29,7 +31,19 @@ export default async function CommandCity() {
     </header>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{metrics.map(([name,value])=>
       <div className="glass p-4" key={name}><p className="text-xs text-dim">{name}</p><p className="mt-2 text-lg font-semibold">{value}</p></div>)}</div>
-    <AgentCity demo={!live} halted={snap.emergency.halted} agents={agents} departments={snap.departments.map(d=>({id:d.id,name:d.name}))} />
+    <AgentCity demo={!live} recentAgentIds={[...new Set(completions.map((entry)=>entry.assignee))]} halted={snap.emergency.halted} agents={agents} departments={snap.departments.map(d=>({id:d.id,name:d.name}))} />
+    <section className="glass p-4" aria-label="Recent task completions">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">Recent task completions</h2>
+        <Link href="/missions" className="text-sm text-accent">Open Mission Control</Link>
+      </div>
+      <p className="mt-1 text-sm text-dim">Completed work from the last five minutes of this snapshot. Lime parcels mark recorded completion, not an agent currently working.</p>
+      {completions.length ? <ol className="mt-3 space-y-2">{completions.map(entry=>
+        <li key={entry.id} className="rounded-lg border border-line p-2 text-sm">
+          <strong>{entry.title}</strong>{entry.dryRun && <span className="ml-2 rounded border border-warn/40 px-2 py-0.5 text-xs text-warn">Dry run · nothing sent</span>}
+          <p className="text-xs text-dim">{entry.callsign} · {entry.mission} · policy mode: {entry.mode.replaceAll("_"," ")} · <time dateTime={entry.timestamp}>{new Date(entry.at).toISOString().slice(11,19)} UTC</time></p>
+        </li>)}</ol> : <p className="mt-3 text-sm text-dim">{live ? "No verified task completions in this window." : "Recent completions require a connected runtime."}</p>}
+    </section>
     <div className="grid gap-4 md:grid-cols-3">
       <section className="glass p-4"><h2 className="font-semibold">Operations</h2><p className="mt-2 text-sm text-dim">Review mission dependencies and payload-bound approvals in the existing governed console.</p><Link className="mt-3 inline-block text-accent" href="/missions">Mission control</Link><Link className="ml-4 text-accent" href="/approvals">Approval desk</Link></section>
       <section className="glass p-4"><h2 className="font-semibold">Security and governance</h2><p className="mt-2 text-sm text-dim">Audit chain: {snap.audit.verify.ok?"reported valid":"reported invalid"} · {snap.audit.verify.count} events. SIEM and vulnerability feeds not connected here.</p><Link className="mt-3 inline-block text-accent" href="/audit">Audit ledger</Link><Link className="ml-4 text-accent" href="/briefing">Security review</Link></section>

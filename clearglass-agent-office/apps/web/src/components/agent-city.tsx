@@ -6,7 +6,7 @@ import { AgentFlow } from "./agent-flow";
 type CityAgent = { id:string; name:string; callsign:string; department:string; status:string; completed:number; failed:number; success:number|null; tasks:{title:string;status:string}[]; workflows:number; priority:number|null; approvals:number };
 type District = {id:string;name:string};
 const statusText = (status:string) => status.replaceAll("_"," ");
-export function AgentCity({agents,departments,demo,halted}:{agents:CityAgent[];departments:District[];demo:boolean;halted:boolean}) {
+export function AgentCity({agents,departments,demo,halted,recentAgentIds}:{agents:CityAgent[];departments:District[];demo:boolean;halted:boolean;recentAgentIds:string[]}) {
   const router = useRouter();
   useEffect(() => {
     if (demo) return;
@@ -24,7 +24,7 @@ export function AgentCity({agents,departments,demo,halted}:{agents:CityAgent[];d
     <label className="text-sm text-dim">District <select className="ml-2 max-w-full p-2" value={district} onChange={e=>{setDistrict(e.target.value);setSelection("");}}><option value="">All departments</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label></div>
     <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
       <div className="min-w-0">
-        <AgentFlow visible={visible} selected={selected?.id} select={setSelection} demo={demo} halted={halted} />
+        <AgentFlow visible={visible} selected={selected?.id} select={setSelection} demo={demo} halted={halted} recentAgentIds={recentAgentIds} />
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Select an agent">
           {visible.map(a=><button type="button" key={a.id} aria-pressed={selected?.id===a.id} onClick={()=>setSelection(a.id)} className="min-h-11 rounded-lg border border-line p-2 text-left text-xs text-ink aria-pressed:border-accent aria-pressed:bg-accent/10"><span className="block font-semibold">{a.callsign} · {a.name}</span><span className="text-dim">{statusText(a.status)}</span></button>)}
         </div>
