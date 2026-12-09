@@ -129,6 +129,7 @@ export interface Kpis {
 export interface Snapshot {
   generated_at: string;
   source: "live" | "snapshot";
+  auto_start?: { enabled: boolean; interval_seconds: number };
   company: { id: string; name: string; tagline: string; brand_line: string; region: string; mission: string;
     operator: { id: string; name: string }; brand_guidelines: string[] };
   objectives: Objective[];

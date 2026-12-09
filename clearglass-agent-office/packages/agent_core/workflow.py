@@ -20,13 +20,29 @@ not change.
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from agent_core.models import TERMINAL_TASK_STATUSES, Agent, Mission, Task, Workflow
+from agent_core.providers import OfflineProvider
 from policy_engine.engine import ActionRequest
 
 if TYPE_CHECKING:
     from agent_core.office import Office
+
+
+# Match exact offline handlers, never arbitrary research, shell, deploy, payment, or external tools.
+AUTO_INTERNAL_TOOLS = {
+    "docs.draft": "docs.workspace",
+    "proposal.draft": "docs.workspace",
+    "briefing.compile": "docs.workspace",
+    "report.compile": "docs.workspace",
+    "analysis.run": "analytics.engine",
+    "leads.score": "analytics.engine",
+    "content.draft": "content.studio",
+    "content.schedule": "content.studio",
+    "message.internal": "messaging.internal",
+}
 
 
 class WorkflowError(ValueError):
@@ -79,6 +95,7 @@ def resolve_refs(value: Any, outputs: dict[str, dict[str, Any] | None]) -> Any:
 class WorkflowEngine:
     def __init__(self, office: Office) -> None:
         self.office = office
+        self._run_lock = RLock()
 
     # -- construction ------------------------------------------------------------
 
@@ -135,38 +152,105 @@ class WorkflowEngine:
         by_id = {t.id: t for t in self.office.store.list(Task, lambda t: t.workflow_id == workflow_id)}
         return [by_id[i] for i in wf.task_ids if i in by_id]
 
-    def run(self, workflow_id: str, max_rounds: int = 50) -> dict[str, int]:
+    def run(
+        self, workflow_id: str, max_rounds: int = 50, *, auto: bool = False, max_tasks: int | None = None
+    ) -> dict[str, int]:
+        # One execution entrance per local process, including manual advance and approval resume.
+        # This is not the database lock; the emergency API does not wait for a job to finish.
+        with self._run_lock:
+            return self._run(workflow_id, max_rounds, auto=auto, max_tasks=max_tasks)
+
+    def _auto_tool(self, task: Task) -> str | None:
+        office = self.office
+        if task.approval_id or not isinstance(office.provider, OfflineProvider):
+            return None  # never consume an existing approval or send work to an external model
+        agent = office.agent(task.assignee)
+        action_type = (task.resolved_action or task.action)["type"]
+        tool_id = AUTO_INTERNAL_TOOLS.get(action_type)
+        spec = office.policy.spec(action_type)
+        tool = office.tools.tools.get(tool_id) if tool_id else None
+        if (
+            agent is None
+            or agent.status not in ("idle", "completed", "failed")
+            or spec is None
+            or spec.external
+            or spec.sandbox_only
+            or office.policy.tier_requires_approval(spec.tier)
+            or tool is None
+            or tool_id not in agent.tools
+            or tool.external
+            or tool.connector != "internal"
+            or tool.sandbox_only
+            or tool.secret_ref is not None
+            or action_type not in tool.actions
+            or not office.tools.has_handler(action_type)
+        ):
+            return None
+        return tool_id
+
+    def _run(self, workflow_id: str, max_rounds: int, *, auto: bool, max_tasks: int | None) -> dict[str, int]:
         o = self.office
         ran = 0
         wf = o.store.get(Workflow, workflow_id)
+        if auto and wf is None:
+            return {"ran": 0}  # a newly submitted mission is not fully persisted yet
         for _ in range(max_rounds):
-            if o.halted:
+            if o.halted or (max_tasks is not None and ran >= max_tasks):
                 break
             mission = o.store.get(Mission, wf.mission_id) if wf else None
             if mission is not None and mission.status != "active":
                 break  # paused or cancelled: nothing new starts (the gate would refuse it anyway)
             tasks = self.tasks(workflow_id)
+            if auto and (wf is None or not tasks or len(tasks) != len(wf.task_ids)):
+                return {"ran": ran}  # never advance a partially persisted graph
             by_id = {t.id: t for t in tasks}
             self._propagate_blocks(tasks, by_id)
             ready = [
-                t for t in tasks if t.status == "pending" and all(by_id[d].status == "completed" for d in t.depends_on)
+                t
+                for t in tasks
+                if t.status == "pending"
+                and all(by_id[d].status == "completed" for d in t.depends_on)
+                and (not auto or self._auto_tool(t) is not None)
             ]
             if not ready:
                 break
             ready.sort(key=lambda t: (t.wave, t.id))
+            previous_ran = ran
             for task in ready:
-                if o.halted:
+                if o.halted or (max_tasks is not None and ran >= max_tasks):
                     break
-                self.run_task(task, by_id)
+                tool_id = None
+                if auto:
+                    current_mission = o.store.get(Mission, task.mission_id)
+                    current = o.store.get(Task, task.id)
+                    if current_mission is None or current_mission.status != "active":
+                        break
+                    if current is None or current.status != "pending":
+                        continue
+                    tool_id = self._auto_tool(current)
+                    if tool_id is None:
+                        continue
+                    task = current
+                    o.log(
+                        "system.office",
+                        "system",
+                        "workflow.auto_started",
+                        task.id,
+                        {"mission_id": task.mission_id, "tool_id": tool_id},
+                    )
+                self.run_task(task, by_id, tool_id=tool_id)
                 ran += 1
-        self._finish(workflow_id)
+            if ran == previous_ran:
+                break
+        if ran or not auto:
+            self._finish(workflow_id)
         counts: dict[str, int] = defaultdict(int)
         for t in self.tasks(workflow_id):
             counts[t.status] += 1
         counts["ran"] = ran
         return dict(counts)
 
-    def run_task(self, task: Task, by_id: dict[str, Task]) -> Task:
+    def run_task(self, task: Task, by_id: dict[str, Task], *, tool_id: str | None = None) -> Task:
         o = self.office
         agent = o.store.get(Agent, task.assignee)
         outputs_by_key = {by_id[a].key: by_id[a].output for a in self._ancestors(task, by_id)}
@@ -187,6 +271,7 @@ class WorkflowEngine:
             agent_id=task.assignee,
             action_type=task.resolved_action["type"],
             params=task.resolved_action["params"],
+            tool_id=tool_id,
             task_id=task.id,
             mission_id=task.mission_id,
             approval_id=task.approval_id,
