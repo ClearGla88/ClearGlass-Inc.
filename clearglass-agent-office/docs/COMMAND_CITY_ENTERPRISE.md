@@ -120,3 +120,9 @@ User journeys: executive opens city → selects district/agent → inspects evid
 
 ## 14. Verification status
 Current change provides code for a read-only isometric view, source label, agent inspector and links into existing governance pages. No new permission paths or dependency changes. No claim of passed tests; run existing Python tests and web npm ci/typecheck/build, then browser keyboard/mobile tests and inspect actual CI. No live 3D, SIEM, cloud, multi-tenancy, model expansion, capacity or WCAG conformance verified. No screenshots were available with this request; visual choices follow written brief. Architecture is a proposal, not a release.
+
+### Workflow belts and moving agent markers
+
+Command City now shows a top-down workflow floor. Belts and agent markers animate from the existing snapshot's `working` status, not network traffic or verified physical routes. Other statuses stay at their stations, and an emergency halt stops visual movement. Connected Command City refreshes read-only snapshots every 30 seconds while visible. It does not enqueue tasks, write data or modify approvals.
+
+Select a district or an agent with the keyboard controls. Pause motion independently of actual work; reduced-motion preferences and background tabs also stop animation. In offline mode, **Rehearse motion** can animate up to three idle fixture markers, visibly labeled as rehearsal without altering reported statuses.

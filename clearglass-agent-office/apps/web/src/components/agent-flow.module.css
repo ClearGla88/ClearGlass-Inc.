@@ -1,0 +1,16 @@
+.board {
+  aspect-ratio: var(--board-ratio);
+  background: #081020;
+  display: block;
+  height: auto;
+  width: 100%;
+}
+.beltRunning {
+  animation: conveyor-travel 1.4s linear infinite;
+}
+@keyframes conveyor-travel {
+  to { stroke-dashoffset: -16; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beltRunning { animation: none; }
+}
