@@ -25,6 +25,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader kicker={`${snap.messages.length} messages · ${threads.size} threads`} title="Collaboration Floor" />
+      <Link href="/command-city" className="mb-4 inline-flex min-h-11 items-center rounded-lg border border-accent/40 px-3 text-sm text-accent">Open animated workflow floor</Link>
       <nav aria-label="Filter by message kind" className="mb-4 flex flex-wrap gap-2">
         <Link href="/floor" className={`rounded-full border px-3 py-1 text-xs ${!kind ? "border-accent/50 text-accent" : "border-line text-dim"}`}>All</Link>
         {kinds.map((k) => (
