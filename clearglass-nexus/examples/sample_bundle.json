@@ -1,0 +1,336 @@
+{
+  "type": "bundle",
+  "id": "bundle--4c4ca6e5-53df-4170-a8d5-3a93ec2a4872",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "name": "Example Analyst Team (synthetic)",
+      "identity_class": "organization",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ]
+    },
+    {
+      "type": "threat-actor",
+      "spec_version": "2.1",
+      "id": "threat-actor--5d605a2b-acde-49cd-9642-7b268923acd9",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "EXAMPLE-ACTOR-1",
+      "description": "Synthetic threat actor. Not a real group."
+    },
+    {
+      "type": "intrusion-set",
+      "spec_version": "2.1",
+      "id": "intrusion-set--72b4b28b-9df6-4e69-9e00-f1ee51001add",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "EXAMPLE-SET-1",
+      "description": "Synthetic intrusion set. Not a real group."
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--871d8dc2-84a4-4d1f-99d5-2a4e3be2e87c",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example C2 cluster",
+      "infrastructure_types": [
+        "command-and-control"
+      ],
+      "description": "Synthetic attacker infrastructure."
+    },
+    {
+      "type": "ipv4-addr",
+      "spec_version": "2.1",
+      "id": "ipv4-addr--cec0294c-86c8-52cc-8448-ba43593736df",
+      "value": "198.51.100.23"
+    },
+    {
+      "type": "ipv4-addr",
+      "spec_version": "2.1",
+      "id": "ipv4-addr--026e0e4f-c445-5c9c-8765-af0c38b3b4c8",
+      "value": "203.0.113.50"
+    },
+    {
+      "type": "domain-name",
+      "spec_version": "2.1",
+      "id": "domain-name--6cb910f1-7a0b-55c1-961a-4115655e8a05",
+      "value": "update-check.example"
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--a7b202ab-a508-4235-9c97-c25799782590",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example telemetry parser",
+      "description": "Synthetic client asset."
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--e16c6003-9217-4626-83b0-757c9ea47e53",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example routing module",
+      "description": "Synthetic client asset."
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--ef9547d2-97f6-412f-a886-babd7005a4d8",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example operations dashboard",
+      "description": "Synthetic client asset."
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--110696fa-5eab-4dfd-a465-9fa1a1c86f7f",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example client portal",
+      "description": "Synthetic client asset."
+    },
+    {
+      "type": "infrastructure",
+      "spec_version": "2.1",
+      "id": "infrastructure--7a42074f-34d0-4032-8484-f61d0eb5bcd1",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "name": "Example backup job",
+      "description": "Synthetic client asset."
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--177e723d-5472-4488-b759-0f4320ff6e13",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "attributed-to",
+      "source_ref": "intrusion-set--72b4b28b-9df6-4e69-9e00-f1ee51001add",
+      "target_ref": "threat-actor--5d605a2b-acde-49cd-9642-7b268923acd9",
+      "confidence": 50,
+      "external_references": [
+        {
+          "source_name": "example-vendor-report-a",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        },
+        {
+          "source_name": "example-vendor-report-b",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--72499e50-11fa-4f7c-b1de-c06fd973ec23",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "uses",
+      "source_ref": "intrusion-set--72b4b28b-9df6-4e69-9e00-f1ee51001add",
+      "target_ref": "infrastructure--871d8dc2-84a4-4d1f-99d5-2a4e3be2e87c",
+      "confidence": 80,
+      "external_references": [
+        {
+          "source_name": "example-incident-report",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--b616c29f-97f4-4c83-915c-89f5c6fe67ac",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "consists-of",
+      "source_ref": "infrastructure--871d8dc2-84a4-4d1f-99d5-2a4e3be2e87c",
+      "target_ref": "ipv4-addr--cec0294c-86c8-52cc-8448-ba43593736df",
+      "confidence": 90,
+      "external_references": [
+        {
+          "source_name": "example-sandbox-run",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--2c95daff-0e4e-4d1f-a7d0-5ef7a85dd668",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "resolves-to",
+      "source_ref": "domain-name--6cb910f1-7a0b-55c1-961a-4115655e8a05",
+      "target_ref": "ipv4-addr--cec0294c-86c8-52cc-8448-ba43593736df",
+      "confidence": 95,
+      "external_references": [
+        {
+          "source_name": "example-passive-dns",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--376ccd2d-56c8-4a33-ac0d-a108076e5769",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "resolves-to",
+      "source_ref": "domain-name--6cb910f1-7a0b-55c1-961a-4115655e8a05",
+      "target_ref": "ipv4-addr--026e0e4f-c445-5c9c-8765-af0c38b3b4c8",
+      "confidence": 70,
+      "external_references": [
+        {
+          "source_name": "example-passive-dns",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--30087e57-d3ae-437d-a737-af75bb00b297",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "uses",
+      "source_ref": "infrastructure--e16c6003-9217-4626-83b0-757c9ea47e53",
+      "target_ref": "infrastructure--a7b202ab-a508-4235-9c97-c25799782590",
+      "confidence": 95,
+      "external_references": [
+        {
+          "source_name": "example-asset-register",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--07c8dc35-2bb9-48ef-9a4d-0e6d1611db84",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "uses",
+      "source_ref": "infrastructure--ef9547d2-97f6-412f-a886-babd7005a4d8",
+      "target_ref": "infrastructure--e16c6003-9217-4626-83b0-757c9ea47e53",
+      "confidence": 95,
+      "external_references": [
+        {
+          "source_name": "example-asset-register",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--01af4f8c-3f16-494e-8152-999d694b1a94",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "uses",
+      "source_ref": "infrastructure--110696fa-5eab-4dfd-a465-9fa1a1c86f7f",
+      "target_ref": "infrastructure--ef9547d2-97f6-412f-a886-babd7005a4d8",
+      "confidence": 90,
+      "external_references": [
+        {
+          "source_name": "example-asset-register",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--52a85834-a660-4a3e-8557-d1d2f1127694",
+      "created": "2026-12-08T00:00:00.000Z",
+      "modified": "2026-12-08T00:00:00.000Z",
+      "created_by_ref": "identity--080f7e03-ac50-4949-aaca-e79f82d3099f",
+      "object_marking_refs": [
+        "marking-definition--613f2e26-407d-48c7-9eca-b8e91df99dc9"
+      ],
+      "relationship_type": "uses",
+      "source_ref": "infrastructure--7a42074f-34d0-4032-8484-f61d0eb5bcd1",
+      "target_ref": "infrastructure--a7b202ab-a508-4235-9c97-c25799782590",
+      "confidence": 85,
+      "external_references": [
+        {
+          "source_name": "example-asset-register",
+          "description": "Synthetic evidence for the NEXUS test fixture. Not intelligence."
+        }
+      ]
+    }
+  ]
+}
