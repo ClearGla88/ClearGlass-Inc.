@@ -40,6 +40,13 @@ fn runtime_error(message: impl Into<String>) -> Box<dyn Error + Send + Sync> {
 /// Generates an X25519 age identity and its public recipient.
 ///
 /// The first returned string is secret and must never be committed.
+///
+/// age 0.13 deprecates classic X25519 in favour of its post-quantum
+/// `age::pq` keys. Moving to them changes every key and ciphertext format, so
+/// it is an owner decision, not part of a dependency patch. Remove this
+/// `allow` (and the one on `encrypt_bytes`) when that migration lands, or at
+/// once if age removes the X25519 API.
+#[allow(deprecated)]
 pub fn generate_identity_pair() -> (String, String) {
     let identity = x25519::Identity::generate();
     let secret = identity.to_string();
@@ -50,6 +57,9 @@ pub fn generate_identity_pair() -> (String, String) {
 }
 
 /// Encrypts bytes to an X25519 age recipient.
+///
+/// The deprecation allowance is explained on `generate_identity_pair`.
+#[allow(deprecated)]
 pub fn encrypt_bytes(recipient: &str, plaintext: &[u8]) -> SecureResult<Vec<u8>> {
     if plaintext.len() > MAX_ARTIFACT_BYTES {
         return Err(runtime_error(format!(
@@ -237,14 +247,15 @@ mod tests {
         assert!(encrypt_bytes(&recipient, &oversized).is_err());
     }
 
-    /// Pins the premise of the RUSTSEC-2026-0387 exception in `.cargo/audit.toml`.
+    /// Pins the runtime to X25519 recipients only.
     ///
-    /// The advisory's non-constant-time code (crypto-bigint 0.5, via p256) runs
-    /// only for P-256 "tag" recipients. This runtime accepts X25519 recipients
-    /// only. The fixture is a well-formed bech32 `age1tag` recipient whose payload
-    /// is the compressed P-256 generator point, so it is refused for its type,
-    /// not for a malformed encoding. If this test ever fails, the exception is
-    /// no longer valid: remove it and resolve the advisory.
+    /// This test once held up the RUSTSEC-2026-0387 exception (crypto-bigint 0.5
+    /// via p256). age 0.13 pulls the patched crypto-bigint 0.7, so the exception
+    /// is gone, but the premise still matters: the `legacy` feature also enables
+    /// `age::tag` (P-256) recipients, and this runtime must keep refusing them.
+    /// The fixture is a well-formed bech32 `age1tag` recipient whose payload is
+    /// the compressed P-256 generator point, so it is refused for its type, not
+    /// for a malformed encoding.
     #[test]
     fn p256_tag_recipients_are_refused() {
         const P256_TAG_RECIPIENT: &str =

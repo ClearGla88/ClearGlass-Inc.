@@ -27,7 +27,7 @@ fn invalid_input(message: impl Into<String>) -> Box<dyn std::error::Error + Send
 }
 
 fn parse_options(args: &[String], allowed: &[&str]) -> SecureResult<BTreeMap<String, String>> {
-    if args.len() % 2 != 0 {
+    if !args.len().is_multiple_of(2) {
         return Err(invalid_input("every option must have a value"));
     }
 

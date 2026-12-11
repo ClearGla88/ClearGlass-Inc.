@@ -124,7 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # Toolchain the crate was verified with; Cargo.toml declares rust-version 1.85.
+      # Toolchain the crate was verified with; Cargo.toml declares rust-version 1.87.
       RUSTUP_TOOLCHAIN: "1.97.0"
       CARGO_TERM_COLOR: always
     steps:
