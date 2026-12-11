@@ -55,7 +55,7 @@ jobs:
       - name: Verify locked dependency graph
         run: |
           test -s Cargo.lock
-          grep -F 'age = { version = "=0.12.1"' Cargo.toml
+          grep -F 'age = { version = "=0.13.0"' Cargo.toml
           cargo metadata --locked --no-deps --format-version 1 > /dev/null
 
       - name: Check formatting
