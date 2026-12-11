@@ -28,6 +28,7 @@ Current state: [`STATUS.md`](STATUS.md). How far each legal rule was verified: [
 | 16 | [`package/16_REGISTRATIONS_PEOPLE_AND_FUNDRAISING.md`](package/16_REGISTRATIONS_PEOPLE_AND_FUNDRAISING.md) | Registrations by trigger; directors, volunteers, interns, contractors and staff; rules for each source of money |
 | 17 | [`package/17_COMPLIANCE_DASHBOARD.md`](package/17_COMPLIANCE_DASHBOARD.md) | Every obligation with its authority, due date, risk, evidence and owner |
 | 18 | [`package/18_FIRST_POLICY_DRAFTS.md`](package/18_FIRST_POLICY_DRAFTS.md) | Privacy, gift acceptance, and AI use and transparency policies |
+| 19 | [`package/19_COUNSEL_BRIEF.md`](package/19_COUNSEL_BRIEF.md) | The Path A or B decision for counsel: the facts, the two paths side by side, twelve numbered questions, and a cover note |
 
 Supporting files: `data/status.json` (the record of what has happened), `data/legal_claims.json` (the source register), `tools/institute_kit.py` (the checker and generator, Python standard library only), `tests/test_institute_kit.py`.
 
