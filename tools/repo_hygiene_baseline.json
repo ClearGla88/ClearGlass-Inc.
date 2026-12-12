@@ -1,4 +1,25 @@
 {
   "_comment": "Tracked files that violate tools/repo_hygiene.py and are awaiting an owner decision. Each entry needs path, rule, and reason. Remove an entry in the same change that untracks its file; stale entries fail the check.",
-  "exceptions": []
+  "exceptions": [
+    {
+      "path": "20260203_224147843_iOS.png",
+      "rule": "camera-media",
+      "reason": "Public on purpose: the owner-supplied skyline image (website/README.md, Assets and licences), used by preview.html. No location metadata found."
+    },
+    {
+      "path": "20260203_224147843_iOS.webp",
+      "rule": "camera-media",
+      "reason": "Awaiting owner decision (security review 2026-12-11): root-level copy of the skyline image that no page references (the site uses assets/site/img/ontario-skyline-*). No location metadata found. Keep it with a reason here, or remove it."
+    },
+    {
+      "path": "20260302_113047943_iOS.jpg",
+      "rule": "camera-media",
+      "reason": "Awaiting owner decision (security review 2026-12-11): phone image that no page references. No location metadata found. Keep it public on purpose by replacing this reason, or remove it."
+    },
+    {
+      "path": "20260420_085156475_iOS.jpg",
+      "rule": "camera-media",
+      "reason": "Awaiting owner decision (security review 2026-12-11): phone image that no page references. No location metadata found. Keep it public on purpose by replacing this reason, or remove it."
+    }
+  ]
 }

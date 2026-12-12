@@ -103,6 +103,28 @@ class RepoHygieneTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(repo_hygiene.path_findings(name), [])
 
+    def test_camera_media_is_flagged(self):
+        # Regression: three phone videos were uploaded to the site root, and the
+        # site build publishes .mp4 and images, so each one was public.
+        for name in (
+            "20260803_001715000_iOS.MP4", "20260302_113047943_iOS.jpg", "IMG_0042.HEIC",
+            "VID_20260101_120000.mp4", "PXL_20260101_120000000.jpg", "walkthrough.mov", "clip.m4v",
+        ):
+            with self.subTest(name=name):
+                self.assertEqual([f.rule for f in repo_hygiene.path_findings(name)], ["camera-media"])
+        # Site images with chosen names stay allowed.
+        for name in ("Logo.png", "icon-512.png", "APT THREAT PIC.jpeg", "assets/hero.webp", "IMG_logo.png"):
+            with self.subTest(name=name):
+                self.assertEqual(repo_hygiene.path_findings(name), [])
+
+    def test_camera_media_fails_until_an_owner_records_a_reason(self):
+        repo = self.make_repo({"index.html": "<p>ok</p>", "20260803_001715000_iOS.MP4": b"\0\0\0\x18ftypmp42"})
+        self.assertEqual(repo.run(), 1)
+        baseline = repo.baseline(
+            [{"path": "20260803_001715000_iOS.MP4", "rule": "camera-media", "reason": "public on purpose"}]
+        )
+        self.assertEqual(repo.run(baseline), 0)
+
     def test_unlisted_office_document_fails(self):
         repo = self.make_repo({"index.html": "<p>ok</p>", "plan.docx": b"PK\x03\x04"})
         self.assertEqual(repo.run(), 1)
