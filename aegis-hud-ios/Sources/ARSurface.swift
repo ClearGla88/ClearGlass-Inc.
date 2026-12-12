@@ -44,14 +44,14 @@ struct ARSurface: UIViewRepresentable {
             currentMode = mode
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
                 view.session.pause()
-                report("CAMERA NOT AUTHORIZED")
+                status("CAMERA NOT AUTHORIZED")
                 return
             }
             let config: ARConfiguration
             switch mode {
             case .selfie:
                 guard ARFaceTrackingConfiguration.isSupported else {
-                    report("FACE TRACKING UNAVAILABLE")
+                    status("FACE TRACKING UNAVAILABLE")
                     return
                 }
                 let face = ARFaceTrackingConfiguration()
@@ -59,7 +59,7 @@ struct ARSurface: UIViewRepresentable {
                 config = face
             case .world:
                 guard ARWorldTrackingConfiguration.isSupported else {
-                    report("WORLD TRACKING UNAVAILABLE")
+                    status("WORLD TRACKING UNAVAILABLE")
                     return
                 }
                 let world = ARWorldTrackingConfiguration()
@@ -72,7 +72,7 @@ struct ARSurface: UIViewRepresentable {
                 view.session.pause()
                 return
             }
-            report("ACQUIRING TRACKING")
+            status("ACQUIRING TRACKING")
             view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
         }
         private func status(_ message: String) {
