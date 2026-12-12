@@ -81,11 +81,19 @@ struct HUDView: View {
         .onDisappear { data.stop(); cameraRequested = false; sessionID = UUID() }
         .onChange(of: mode) { _, _ in
             sessionID = UUID()
+            if mode == .diagnostics { cameraRequested = false }
             tracking = mode == .diagnostics ? "CAMERA OFF" : cameraRequested ? "ACQUIRING TRACKING" : "CAMERA OFF"
         }
         .onChange(of: scenePhase) { _, state in
             if state == .active { data.start() }
-            else { data.stop(); cameraRequested = false; cameraAuthorized = false; sessionID = UUID(); tracking = "CAMERA OFF" }
+            else {
+                data.stop()
+                sessionID = UUID()
+                tracking = "CAMERA PAUSED"
+                // Permission dialogs can temporarily make the app inactive.
+                // Revoke the request only on actual backgrounding.
+                if state == .background { cameraRequested = false; cameraAuthorized = false; tracking = "CAMERA OFF" }
+            }
         }
         .onChange(of: data.thermal) { _, state in
             if state == .critical {
