@@ -1,0 +1,25 @@
+syntax = "proto3";
+package clearglass.aegis.v1;
+
+// Target-state wire contract only. No stable device ID, face, image, gaze,
+// microphone, GPS or biometric fields. Consent and auth enforced out of band.
+message TelemetrySample {
+  uint64 sequence = 1;
+  int64 unix_milliseconds = 2;
+  optional float display_interval_ms = 3;
+  optional float battery_fraction = 4;
+  enum Thermal {
+    THERMAL_UNSPECIFIED = 0;
+    NOMINAL = 1;
+    FAIR = 2;
+    SERIOUS = 3;
+    CRITICAL = 4;
+  }
+  Thermal thermal = 5;
+  bool low_power = 6;
+  optional float backend_rtt_ms = 7;
+}
+message TelemetryBatch {
+  string ephemeral_session_id = 1;
+  repeated TelemetrySample samples = 2;
+}

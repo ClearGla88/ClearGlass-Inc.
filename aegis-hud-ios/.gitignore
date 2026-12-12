@@ -1,0 +1,7 @@
+*.xcodeproj/
+DerivedData/
+.build/
+Config/Info.plist
+*.xcuserstate
+*.mobileprovision
+*.p12
