@@ -281,6 +281,7 @@ SITE = SiteConfig(
     explore=(
         Link("Mission Control", "mission-control.html"),
         Link("Pricing and engagements", "pricing.html"),
+        Link("Security Posture Review for accounting firms", "security-posture-review.html"),
         Link("SMB Cyber Trust Kit", "smb-cyber-trust-kit.html"),
         Link("Environmental cyber-risk", "environmental-cyber-risk.html"),
         Link("Business email on your own domain", "workspace-email.html"),
