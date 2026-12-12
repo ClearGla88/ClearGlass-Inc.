@@ -8,8 +8,9 @@ check inspects what is actually tracked (``git ls-files``) and fails on:
 
 * path rules  - raw email exports, Python bytecode, dependency/build output,
                 environment files, private-key material, Terraform state,
-                office documents (.docx, .pdf, ...) not listed as public, and
-                exact paths listed in ``tools/blocked_paths.json``;
+                office documents (.docx, .pdf, ...) not listed as public,
+                phone or camera photos and videos, and exact paths listed in
+                ``tools/blocked_paths.json``;
 * content rules - credential-shaped strings (cloud/API tokens, private keys).
 
 Findings name the file, line, and rule only. Matched values are never printed.
@@ -53,6 +54,14 @@ OFFICE_RULE = "office-document"
 OFFICE_SUFFIXES = frozenset({
     ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".pdf",
 })
+CAMERA_RULE = "camera-media"
+# Phone videos reached the site root through web uploads, and the site build
+# publishes .mp4 and images. Phone media can show private scenes and carry
+# location metadata, so publishing one on purpose takes a baseline entry.
+CAMERA_SUFFIXES = frozenset({".mov", ".mp4", ".m4v", ".3gp", ".heic", ".heif"})
+# Default names from phone cameras and exports: 20260803_001715000_iOS.MP4,
+# IMG_1234.JPG, VID_20260101_120000.mp4, PXL_20260101_120000000.jpg.
+CAMERA_NAME = re.compile(r"^(?:\d{8}_\d{9}_iOS|(?:IMG|VID|PXL|MVIMG)_\d{4,}[\d_]*)\.", re.IGNORECASE)
 
 # (rule id, description, predicate on the POSIX path)
 PATH_RULES: tuple[tuple[str, str, object], ...] = (
@@ -70,6 +79,8 @@ PATH_RULES: tuple[tuple[str, str, object], ...] = (
      lambda p: p.name.endswith((".tfstate", ".tfstate.backup"))),
     (OFFICE_RULE, "office document not listed in tools/public_documents.json",
      lambda p: p.suffix.lower() in OFFICE_SUFFIXES),
+    (CAMERA_RULE, "phone or camera photo/video (private scenes, location metadata)",
+     lambda p: p.suffix.lower() in CAMERA_SUFFIXES or bool(CAMERA_NAME.match(p.name))),
 )
 
 # Lookbehinds stop matches that start mid-way through a longer token, such as a
