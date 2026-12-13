@@ -61,3 +61,32 @@ non-isolated subprocess runner is blocked in station mode.
 
 This branch is not permission to activate money movement, contact customers,
 publish listings, expose a public console, or change external credentials.
+
+
+## Live dispatch from Stations
+
+In the authenticated Stations view, select the station and an agent already
+holding the matching tool. Supply a reason, power on the configured station,
+grant the station to that agent, and use **Run governed probe**. The console
+makes a same-origin POST to its allow-listed server-side proxy, which forwards
+the request to the configured Agent Office API.
+
+The API accepts only POST /stations/{dish|studio|workbench}/probe with
+{"agent_id":"<existing agent id>","reason":"<operator reason>"}.
+The server chooses the fixed action and parameters; there is no client-supplied
+command, URL, image ID, or authorization override. It creates a one-task
+mission, runs the existing scheduler and returns the actual mission and task.
+A 201 response means the mission was created, not necessarily that execution
+completed. Dish and Workbench wait in the existing Approval Desk for exact
+action approval. Mission Control shows the final task, output, governance
+trace and error, if any. GET /stations shows the last recorded probe outcome.
+
+The API does not provision tools or change permissions automatically. It refuses
+unpowered stations, missing station or tool grants, emergency stop and
+unavailable agents. No credentials are exposed to the browser. The HTTP tests
+exercise the real in-process FastAPI application, Studio PNG generation and
+approval holds; they do not prove a live network or Docker runtime.
+
+Use the existing private local launcher. There is no new public endpoint,
+deployment target, paid provider or financial connector. An authenticated
+runtime and separately configured adapter are necessary before live probes.
