@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button, ErrorLine, post, useAction } from "@/components/actions";
 
@@ -18,10 +19,16 @@ export type Station = {
 };
 export type Inventory = { enabled: boolean; stations: Station[] };
 
+type ProbeReceipt = {
+  mission: { id: string };
+  tasks: { id: string; status: string; approval_id?: string | null; error?: string | null }[];
+};
+
 export function StationPanel({ data, agents }: { data: Inventory; agents: { id: string; name: string }[] }) {
   const [selected, setSelected] = useState("console");
   const [reason, setReason] = useState("");
   const [agent, setAgent] = useState("");
+  const [receipt, setReceipt] = useState<ProbeReceipt | null>(null);
   const { pending, error, run } = useAction();
   const station = data.stations.find((s) => s.id === selected);
   if (!station) return <p>Station data unavailable.</p>;
@@ -31,7 +38,7 @@ export function StationPanel({ data, agents }: { data: Inventory; agents: { id: 
       {!data.enabled && <p role="status" className="text-warn">Pilot disabled. Legacy execution mode is not station-governed.</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {data.stations.map((s) => (
-          <button key={s.id} onClick={() => setSelected(s.id)} aria-pressed={s.id === selected}
+          <button key={s.id} onClick={() => { setSelected(s.id); setReceipt(null); }} aria-pressed={s.id === selected}
             className="glass min-h-32 rounded-xl border border-line p-4 text-left">
             <p className="mono text-xs text-accent">{s.capability}</p>
             <p className="mt-2 font-semibold">{s.id.replaceAll("_", " ").toUpperCase()}</p>
@@ -66,6 +73,33 @@ export function StationPanel({ data, agents }: { data: Inventory; agents: { id: 
             <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
           </div>
         </>}
+        {station.probe_required && (
+          <section className="space-y-2 rounded-lg border border-line p-3">
+            <p className="text-sm font-semibold">Governed live probe</p>
+            <p className="text-xs text-faint">
+              {selected === "dish" ? "Read the approved company homepage; exact operator approval required."
+                : selected === "studio" ? "Generate an original blue PNG locally; not approved for listings."
+                : "Run the fixed command in the configured Docker image; exact operator approval required."}
+            </p>
+            <Button variant="primary" disabled={locked || !agent || !station.adapter_ready || station.status !== "powered" || !station.grants.includes(agent)}
+              onClick={() => {
+                setReceipt(null);
+                run(() => post(`stations/${selected}/probe`, { agent_id: agent, reason }), (result) => setReceipt(result as ProbeReceipt));
+              }}>Run governed probe</Button>
+            <p className="text-xs text-faint">The agent must already have the underlying tool permission. No approval is bypassed.</p>
+            {receipt && <div role="status" className="space-y-1 text-sm">
+              <p>Mission: <span className="mono">{receipt.mission.id}</span></p>
+              {receipt.tasks.map((task) => <div key={task.id}>
+                <p>Task: {task.status}</p>
+                {task.error && <p className="text-bad">{task.error}</p>}
+                {task.approval_id && <p>Approval: <span className="mono">{task.approval_id}</span></p>}
+              </div>)}
+              <Link href="/missions" className="mr-4 text-accent">Mission Control</Link>
+              <Link href="/approvals" className="text-accent">Approval Desk</Link>
+              <p className="text-xs text-faint">This receipt reflects the submission response. Follow Mission Control for later results.</p>
+            </div>}
+          </section>
+        )}
         <ErrorLine error={error} />
       </section>
     </div>
