@@ -1,4 +1,5 @@
 """Phase-one Console gate. No live model access or cancellation claims."""
+
 from __future__ import annotations
 
 import os
@@ -52,8 +53,12 @@ def set_status(office: Office, principal: Principal, status: str, reason: str) -
     with office.store.lock:
         previous = snapshot(office)["status"]
         office.log(
-            principal.id, "human", "station.console.change_requested", "console",
-            {"previous": previous, "status": status, "reason": reason}, "high",
+            principal.id,
+            "human",
+            "station.console.change_requested",
+            "console",
+            {"previous": previous, "status": status, "reason": reason},
+            "high",
         )
         office.store.set_state(STATE_KEY, {"status": status})
     return snapshot(office)

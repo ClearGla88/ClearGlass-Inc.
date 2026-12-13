@@ -1,26 +1,41 @@
-# Station pilot — Console only
+# Stations — staged control plane
 
-This is a staged, opt-in integration, not a complete six-station deployment.
-Set OFFICE_STATIONS_PILOT=1 on the local API and worker processes consistently.
-The default persisted Console state is not_built. Existing deployments without
-the flag remain in legacy mode; they are not station-governed. Use one local API
-process only. The normal operator authentication and existing action policies
-remain in force.
+The six station records, authenticated control endpoints and /stations console
+page are implemented in this branch. This is an opt-in local pilot, not a live
+production deployment. Set OFFICE_STATIONS_PILOT=1 consistently across local API
+and worker processes. Without the flag, legacy execution remains unchanged.
+New station records default to not_built. Operator reasons are required for all
+state changes and grants; the existing append-only audit ledger records changes.
 
-GET /stations/console returns status to authenticated readers.
-POST /stations/console/powered with {"reason":"Local offline pilot"} is an
-operator action; POST /stations/console/offline with a reason stops dispatch of
-new work. Use the existing authenticated API, not an exposed unauthenticated
-server. State changes are recorded in the audit ledger before persistence.
+| Station | Scope in this pilot |
+|---|---|
+| Console | Existing deterministic offline skills; no external model calls |
+| Intel Cab | Existing scoped JSON dataset reads under demo/ or data/ |
+| Core | Existing memory.write_task and memory.propose_long_term actions |
+| Dish | Locked: no validated network adapter |
+| Studio | Locked: no validated image adapter or IP review pipeline |
+| Workbench | Locked: the existing subprocess runner is not a container sandbox |
 
-The executor rechecks Console before tool dispatch, and the scheduler leaves
-queued work pending while Console is unavailable. Offline deterministic skills
-only; external model providers are blocked because metering is not implemented.
-In-flight execution is not cancelled. This is not a verified two-second kill
-switch; there is a check-to-dispatch race and no distributed worker guarantee.
-The API and CLI may still perform owner/control-plane operations when off.
+The station gate is additional to the existing policy engine. An explicit
+station grant never grants underlying tool access. Existing approval gates,
+external dry-run connectors and revenue controls remain unchanged. No station
+has verified token or CPU metering, usage counters or in-flight cancellation.
+Existing tool mappings are limited to known action types; no generic arbitrary
+file, web, image or terminal operation is exposed. No new write/delete file
+adapter is enabled. Expiry semantics for existing memory remain unchanged.
+No guarantee of a distributed, atomic check-to-dispatch or two-second stop.
 
-Next: verify CI and route authorization, complete UI/proxy integration, add
-atomic budget reservation, per-agent grants and cancellable execution adapters.
-Then Intel Cab, Core, Dish, Studio, Workbench, in that order. No live commercial
-connector, credentials, spending, or deployment is part of this pilot.
+API: GET /stations; POST /stations/{station}/state/{status};
+POST /stations/{station}/grants/{agent_id}/{allow}. Mutations use the existing
+operator authentication and audit system. The Next.js proxy only forwards
+allow-listed routes and the Stations page shows unknown if disconnected.
+Existing /stations/console endpoints are preserved.
+
+Rollout: verify CI before merging. Validate in a private, single-process
+local environment, set the pilot flag, power Console, then grant scoped
+Intel Cab access and Core access individually. Do not power the remaining
+stations until validated adapters, scope controls, approval binding, metering
+and cancellation tests exist. Do not expose the local development API publicly.
+
+No commercial execution, paid model access or credential changes are authorized
+by this implementation.

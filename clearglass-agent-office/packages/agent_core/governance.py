@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from agent_core.approvals import ApprovalError
 from agent_core.models import Agent, Approval, Report, RiskAssessment, ShadowDivergence
+from agent_core.station_capabilities import capability_block
 from agent_core.station_console import blocked_reason
 from audit_ledger.canonical import digest, redact
 from policy_engine.engine import STEP_NAMES, ActionRequest, GateDecision, StepResult
@@ -74,12 +75,12 @@ class GovernedExecutor:
         steps = list(decision.steps)
         subject = request.task_id or decision.digest[:16]
 
-        station_block = blocked_reason(o)
+        station_block = blocked_reason(o) or capability_block(o, request.agent_id, request.action_type)
         if station_block:
             o.log(
                 request.agent_id,
                 "agent",
-                "station.console.denied",
+                "station.capability.denied",
                 subject,
                 {"reason": station_block, "action_type": request.action_type},
                 decision.tier,
@@ -263,7 +264,7 @@ class GovernedExecutor:
             "digest": decision.digest,
         }
         try:
-            station_block = blocked_reason(o)
+            station_block = blocked_reason(o) or capability_block(o, request.agent_id, request.action_type)
             if station_block:
                 raise PermissionError(station_block)
             raw_output = o.tools.execute(decision.tool_id, request.action_type, ctx)
