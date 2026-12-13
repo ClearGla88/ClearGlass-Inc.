@@ -1,8 +1,8 @@
 # Test tooling
-pytest==9.1.1
-pytest-asyncio==1.4.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
 pytest-cov==7.1.0
-PyYAML==6.0.3
+PyYAML==6.0.4
 
 # Type stubs used during static analysis (optional, no runtime impact)
 # Add runtime dependencies here as the bot layer grows
