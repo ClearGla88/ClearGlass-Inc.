@@ -38,6 +38,11 @@ ACTION_STATIONS = {
     "station.terminal_check": "workbench",
 }
 KEY = "stations.capabilities.v1"
+PROBES = {
+    "dish": "station.web_read",
+    "studio": "station.image_generate",
+    "workbench": "station.terminal_check",
+}
 
 
 def adapter_configured(station: str) -> bool:
@@ -58,15 +63,41 @@ def _state(office: Office) -> dict:
 def inventory(office: Office) -> dict:
     state = _state(office)
     stations = []
+    outcomes = []
+    for event_type in ("action.executed", "action.failed", "verification.failed"):
+        outcomes.extend(office.audit.events(event_type=event_type, limit=100))
+    outcomes.sort(key=lambda event: event["seq"], reverse=True)
     for name, (cap, _, note) in STATIONS.items():
         item = state.get(name, {})
         status = snapshot(office)["status"] if name == "console" else item.get("status", "not_built")
+        probe = PROBES.get(name)
+        latest = next(
+            (
+                event
+                for event in outcomes
+                if probe
+                and event["payload"].get("action_type") == probe
+                and event["seq"] > item.get("activation_seq", 0)
+            ),
+            None,
+        )
+        verified = bool(
+            enabled()
+            and status == "powered"
+            and adapter_configured(name)
+            and latest
+            and latest["event_type"] == "action.executed"
+            and item.get("activation_seq")
+        )
         stations.append(
             {
                 "id": name,
                 "capability": cap,
                 "status": status if status in STATES else "offline",
                 "adapter_ready": adapter_configured(name),
+                "probe_required": probe is not None,
+                "probe_verified": verified,
+                "probe_last_event": latest["ts"] if latest else None,
                 "note": note,
                 "grants": item.get("grants", []) if name != "console" else ["default"],
                 "usage": None,
@@ -97,7 +128,7 @@ def configure(office: Office, principal: Principal, station: str, status: str, r
     with office.store.lock:
         state = _state(office)
         item = dict(state.get(station, {}))
-        office.log(
+        event = office.log(
             principal.id,
             "human",
             "station.change_requested",
@@ -106,6 +137,7 @@ def configure(office: Office, principal: Principal, station: str, status: str, r
             "high",
         )
         item["status"] = status
+        item["activation_seq"] = event["seq"]
         state[station] = item
         office.store.set_state(KEY, state)
     return inventory(office)
@@ -145,7 +177,7 @@ def capability_block(office: Office, agent_id: str, action_type: str) -> str | N
     station = ACTION_STATIONS.get(action_type)
     if station is None:
         return None  # no additional station needed by this existing offline action
-    if not STATIONS[station][1]:
+    if not adapter_configured(station):
         return f"{station}: adapter is not validated"
     item = _state(office).get(station, {})
     if item.get("status") != "powered":
