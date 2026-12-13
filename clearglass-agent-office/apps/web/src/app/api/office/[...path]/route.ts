@@ -22,6 +22,54 @@ const ALLOWED: { method: "POST" | "PATCH"; pattern: RegExp }[] = [
   { method: "POST", pattern: /^simulations$/ },
   { method: "POST", pattern: /^emergency-stop(\/release)?$/ },
   { method: "POST", pattern: /^policy\/evaluate$/ },
+  { method: "POST", pattern: new RegExp(`^stations/${ID}/state/(not_built|built|powered|degraded|offline)// Server-side proxy for console actions. The operator token never reaches the browser.
+//
+// Guards, in order: an allow-listed path, a same-origin request, a signed-in operator session (or open local
+// development), a configured API, and a body under 64 KiB. Anything else is refused before the API is called.
+import { NextResponse, type NextRequest } from "next/server";
+import { apiConfig } from "@/lib/office";
+import { authMode, isAuthed } from "@/lib/session";
+
+const ID = "[A-Za-z0-9_.-]{1,64}";
+const ALLOWED: { method: "POST" | "PATCH"; pattern: RegExp }[] = [
+  { method: "POST", pattern: new RegExp(`^approvals/${ID}/decision$`) },
+  { method: "POST", pattern: /^agents$/ },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/(clone|pause|resume|retire)$`) },
+  { method: "PATCH", pattern: new RegExp(`^agents/${ID}$`) },
+  { method: "POST", pattern: /^missions$/ },
+  { method: "POST", pattern: new RegExp(`^missions/${ID}/(run|pause|resume|cancel)$`) },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/grants$`) },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/grants/[a-z]{2,20}/revoke$`) },
+  { method: "POST", pattern: /^daily-loop\/run$/ },
+  { method: "POST", pattern: /^memory$/ },
+  { method: "POST", pattern: new RegExp(`^memory/${ID}/decision$`) },
+  { method: "POST", pattern: /^simulations$/ },
+  { method: "POST", pattern: /^emergency-stop(\/release)?$/ },
+) },
+  { method: "POST", pattern: new RegExp(`^stations/${ID}/grants/${ID}/(true|false)// Server-side proxy for console actions. The operator token never reaches the browser.
+//
+// Guards, in order: an allow-listed path, a same-origin request, a signed-in operator session (or open local
+// development), a configured API, and a body under 64 KiB. Anything else is refused before the API is called.
+import { NextResponse, type NextRequest } from "next/server";
+import { apiConfig } from "@/lib/office";
+import { authMode, isAuthed } from "@/lib/session";
+
+const ID = "[A-Za-z0-9_.-]{1,64}";
+const ALLOWED: { method: "POST" | "PATCH"; pattern: RegExp }[] = [
+  { method: "POST", pattern: new RegExp(`^approvals/${ID}/decision$`) },
+  { method: "POST", pattern: /^agents$/ },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/(clone|pause|resume|retire)$`) },
+  { method: "PATCH", pattern: new RegExp(`^agents/${ID}$`) },
+  { method: "POST", pattern: /^missions$/ },
+  { method: "POST", pattern: new RegExp(`^missions/${ID}/(run|pause|resume|cancel)$`) },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/grants$`) },
+  { method: "POST", pattern: new RegExp(`^agents/${ID}/grants/[a-z]{2,20}/revoke$`) },
+  { method: "POST", pattern: /^daily-loop\/run$/ },
+  { method: "POST", pattern: /^memory$/ },
+  { method: "POST", pattern: new RegExp(`^memory/${ID}/decision$`) },
+  { method: "POST", pattern: /^simulations$/ },
+  { method: "POST", pattern: /^emergency-stop(\/release)?$/ },
+) },
   // Revenue Floor: each path is an operator act the API checks again (packages/revenue_ops/desk.py).
   { method: "POST", pattern: new RegExp(`^revenue/offers/${ID}/decision$`) },
   { method: "POST", pattern: /^revenue\/(settings|opportunities|suppressions|costs|cycle|pause|resume)$/ },
