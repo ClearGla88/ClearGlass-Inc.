@@ -6,9 +6,11 @@ Unsupported adapters cannot be powered. This is not a process sandbox.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 from agent_core.approvals import ApprovalError
+from agent_core.station_adapters import workbench_ready
 from agent_core.station_console import STATES, enabled, snapshot
 
 if TYPE_CHECKING:
@@ -19,9 +21,9 @@ STATIONS = {
     "console": ("COMPUTE", True, "Offline deterministic execution only"),
     "intel_cab": ("FILES", True, "Existing scoped JSON dataset reads only"),
     "core": ("MEMORY", True, "Existing memory-vault actions only"),
-    "dish": ("WEB", False, "Live web adapter and network policy not validated"),
-    "studio": ("IMAGES", False, "Image adapter and IP checks not validated"),
-    "workbench": ("TERMINAL", False, "Container isolation and cancellation not validated"),
+    "dish": ("WEB", False, "Exact public URL only; operator approval and robots check"),
+    "studio": ("IMAGES", False, "Local procedural PNG only; no listing clearance"),
+    "workbench": ("TERMINAL", False, "Fixed command only; reviewed local image required"),
 }
 ACTION_STATIONS = {
     "leads.research": "intel_cab",
@@ -31,8 +33,21 @@ ACTION_STATIONS = {
     "research.summarize": "dish",
     "osint.public_research": "dish",
     "tests.run_sandbox": "workbench",
+    "station.web_read": "dish",
+    "station.image_generate": "studio",
+    "station.terminal_check": "workbench",
 }
 KEY = "stations.capabilities.v1"
+
+
+def adapter_configured(station: str) -> bool:
+    if station == "dish":
+        return os.environ.get("OFFICE_DISH_PUBLIC_READ") == "1"
+    if station == "studio":
+        return os.environ.get("OFFICE_STUDIO_PROCEDURAL") == "1"
+    if station == "workbench":
+        return os.environ.get("OFFICE_WORKBENCH_LOCAL") == "1" and workbench_ready()
+    return STATIONS[station][1]
 
 
 def _state(office: Office) -> dict:
@@ -43,7 +58,7 @@ def _state(office: Office) -> dict:
 def inventory(office: Office) -> dict:
     state = _state(office)
     stations = []
-    for name, (cap, available, note) in STATIONS.items():
+    for name, (cap, _, note) in STATIONS.items():
         item = state.get(name, {})
         status = snapshot(office)["status"] if name == "console" else item.get("status", "not_built")
         stations.append(
@@ -51,7 +66,7 @@ def inventory(office: Office) -> dict:
                 "id": name,
                 "capability": cap,
                 "status": status if status in STATES else "offline",
-                "adapter_ready": available,
+                "adapter_ready": adapter_configured(name),
                 "note": note,
                 "grants": item.get("grants", []) if name != "console" else ["default"],
                 "usage": None,
@@ -74,7 +89,7 @@ def configure(office: Office, principal: Principal, station: str, status: str, r
     _operator(principal, reason)
     if station not in STATIONS or status not in STATES:
         raise ApprovalError("unknown station or status")
-    if status == "powered" and not STATIONS[station][1]:
+    if status == "powered" and not adapter_configured(station):
         raise ApprovalError("station adapter is not validated; power-on refused")
     if station == "console":
         set_status(office, principal, status, reason)
@@ -124,7 +139,9 @@ def grant(office: Office, principal: Principal, station: str, agent_id: str, all
 
 def capability_block(office: Office, agent_id: str, action_type: str) -> str | None:
     if not enabled():
-        return None
+        return "station pilot disabled" if action_type.startswith("station.") else None
+    if action_type == "tests.run_sandbox":
+        return "workbench: legacy subprocess is not an isolated container"
     station = ACTION_STATIONS.get(action_type)
     if station is None:
         return None  # no additional station needed by this existing offline action
