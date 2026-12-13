@@ -64,6 +64,16 @@ def test_studio_http_probe_returns_real_artifact(station_client):
     assert client.get(f"/missions/{receipt['mission']['id']}", headers=VW).json()["tasks"][0]["id"] == task["id"]
     state = client.get("/stations", headers=VW).json()
     assert next(s for s in state["stations"] if s["id"] == "studio")["probe_verified"]
+    snapshot = client.get("/snapshot", headers=VW).json()
+    assert snapshot["station_inventory"]["enabled"]
+    assert snapshot["station_action_map"]["station.image_generate"] == "studio"
+    assert next(s for s in snapshot["station_inventory"]["stations"] if s["id"] == "studio")["probe_verified"]
+    assert any(
+        event["actor"] == agent_id
+        and event["event_type"] == "action.executed"
+        and event["payload"].get("action_type") == "station.image_generate"
+        for event in snapshot["audit"]["events"]
+    )
     assert client.get("/audit/verify", headers=VW).json()["ok"]
 
 
