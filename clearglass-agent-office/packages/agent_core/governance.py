@@ -25,8 +25,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from agent_core.approvals import ApprovalError
-from agent_core.station_console import blocked_reason
 from agent_core.models import Agent, Approval, Report, RiskAssessment, ShadowDivergence
+from agent_core.station_console import blocked_reason
 from audit_ledger.canonical import digest, redact
 from policy_engine.engine import STEP_NAMES, ActionRequest, GateDecision, StepResult
 from policy_engine.verify import verify_output
@@ -77,8 +77,12 @@ class GovernedExecutor:
         station_block = blocked_reason(o)
         if station_block:
             o.log(
-                request.agent_id, "agent", "station.console.denied", subject,
-                {"reason": station_block, "action_type": request.action_type}, decision.tier,
+                request.agent_id,
+                "agent",
+                "station.console.denied",
+                subject,
+                {"reason": station_block, "action_type": request.action_type},
+                decision.tier,
             )
             self._tail(steps, 7, "skipped", station_block)
             return PerformResult("denied", decision, steps, error=station_block)
