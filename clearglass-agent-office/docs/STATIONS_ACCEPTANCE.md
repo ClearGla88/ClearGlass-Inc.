@@ -1,0 +1,120 @@
+# Stations capability contract
+
+Status: incremental implementation, not full production acceptance.
+This document records the owner's full station requirements and the distinction
+between merged capabilities, test evidence and remaining work. A green light
+must never be used as a substitute for actual execution evidence.
+
+## Assumptions and unresolved inputs
+
+- Existing Python/FastAPI and Next.js/TypeScript office is the canonical target.
+- SQLite is the current runtime; PostgreSQL schema support does not prove a
+  PostgreSQL production runtime.
+- Private local execution, least privilege, existing human approvals and
+  append-only audit records remain mandatory.
+- The owner must designate the workspace root and reviewed Docker image.
+- Proposed cancellation acceptance target: 2 seconds. Not yet agreed or tested.
+- Daily token/CPU budgets, concurrency limits and cost rates are not specified.
+  No paid provider or purchase is implied by this contract.
+- Public website terms, permitted domains and image licensing are separate
+  release gates. No automatic publishing or money movement.
+
+## Architecture
+
+Office map / Stations page
+  -> authenticated API proxy
+  -> mission / task scheduler
+  -> Console gate + station grant + scope and budget checks
+  -> existing policy and exact-action approval
+  -> adapter execution
+  -> output verification
+  -> immutable audit evidence
+  -> station status and task result
+
+The operator controls power, grants, configuration and approvals. Station grants
+are additional restrictions, never substitutes for existing policy. Agents
+cannot change the locked permission model, IP rules or their own approvals.
+
+## Capability contract and release order
+
+| Station | Existing implementation | Required next work |
+| --- | --- | --- |
+| 1 Console / COMPUTE | Offline compute gate, scheduler pause and dispatch recheck | Atomic daily token and CPU budget, concurrency, queue depth, per-job cost, upgrade controls, owner alert |
+| 2 Intel Cab / FILES | Existing scoped dataset reads and station grant | Configured workspace, read/write/none scopes, symlink/race-safe confinement, versioned writes and recoverable history, approved deletion |
+| 3 Core / MEMORY | Existing memory-vault actions and station grant | Typed fact/lesson/decision/preference records, provenance, confidence, expiry at read, owner view/edit/delete, explicit sensitive-data policy |
+| 4 Dish / WEB | Fixed company homepage read, exact approval, robots check, hash/source metadata | Approved search provider, domain allow/deny, verified terms, DNS and redirect controls, cache and URL audit, hostile-content isolation |
+| 5 Studio / IMAGES | Local original procedural PNG and listing_eligible=false | Image analysis, governed model/prompt/license records, banned terms and reverse-image checks, required AI labels, owner commercial clearance |
+| 6 Workbench / TERMINAL | Fixed approved container probe, network disabled, resource limits | Reviewed isolated workspace mount, exact argv/cwd/effect approval, one-use or exact session authorization, bounded logs, reliable cleanup and measured cancellation |
+
+Workbench remains last. Arbitrary shell execution, general crawling, unrestricted
+image generation and external provider credentials are not implemented here.
+
+## Permission and persistence model
+
+Logical schema (target, not a claim of completed database migrations):
+
+- Stations(id, type, status, config, budget)
+- Grants(agent_id, station_id, scope, mode)
+- Actions(id, agent_id, station_id, request, decision, result, timestamp)
+- Approvals(id, action_id, status, approver, timestamp)
+- Memories(id, type, content, source, confidence, expires_at)
+
+Station state: not_built, built, powered, degraded, offline. Default grants:
+none except Console, subject to its state. On each action evaluate power,
+grant, budget/scope and required approval. Fail closed with a readable reason
+and audit record. Do not execute if any required check cannot be established.
+
+Current implementation uses the existing store state, mission/task records,
+approval desk and audit ledger rather than creating a parallel approval system.
+Remaining schema migrations must preserve prior data and audit history.
+
+## UI acceptance
+
+Existing: Stations page, six records, power and grant controls, probe submission
+for Dish/Studio/Workbench, actual mission/task/approval receipts and last probe
+evidence.
+
+Outstanding: physical office map buildings and activity-derived data lines;
+live usage meters, queue and budget panels; action feed and station-scoped
+kill control with measured running-action termination. Existing Approval Desk
+remains the sole approval path. A power-off control currently blocks new
+dispatch; it must not be called a verified instant kill.
+
+## Acceptance matrix
+
+| Acceptance criterion | Evidence status |
+| --- | --- |
+| Console off blocks new governed execution and scheduler dispatch | Automated tests; in-flight termination not established |
+| Dish without grant cannot retrieve | Station gate; live network and target-runtime evidence outstanding |
+| File write outside workspace is blocked and logged | Not implemented: only scoped dataset reads exist |
+| Workbench waits for owner approval | HTTP integration approval-hold test for fixed command; actual Docker execution unverified |
+| Expired memory never used | Full station-specific expiry acceptance not established |
+| Flagged image cannot become a listing | All procedural PNGs are ineligible; full IP/reverse-image pipeline outstanding |
+| Kill switch stops running action within agreed N seconds | Not established; proposed N=2 seconds |
+
+The existing CI suite runs in the repository. A passing test involving a mocked
+network or subprocess is evidence of control logic, not live adapter execution.
+Require a target-runtime probe and its audit receipt before declaring the
+relevant capability operational. Do not disable tests or weaken authorization
+to obtain a passing status.
+
+## Integration references
+
+- packages/agent_core/station_console.py
+- packages/agent_core/station_capabilities.py
+- packages/agent_core/station_adapters.py
+- packages/agent_core/governance.py
+- apps/api/main.py
+- apps/web/src/components/station-panel.tsx
+- apps/web/src/app/stations/page.tsx
+- config/policy.json and config/tools.json
+- tests/test_station_console.py
+- tests/test_station_capabilities.py
+- tests/test_station_adapters.py
+- tests/test_station_probe_api.py
+- docs/STATION_ADAPTERS.md
+- docs/STATIONS_PILOT.md
+
+Release progression: implement -> test -> review -> merge -> private runtime
+smoke test -> record evidence -> activate. No paid spend or external credential
+changes are authorized by this document.
