@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from agent_core.approvals import ApprovalError
 from agent_core.models import Agent, Approval, Report, RiskAssessment, ShadowDivergence
+from agent_core.station_console import blocked_reason
 from audit_ledger.canonical import digest, redact
 from policy_engine.engine import STEP_NAMES, ActionRequest, GateDecision, StepResult
 from policy_engine.verify import verify_output
@@ -72,6 +73,19 @@ class GovernedExecutor:
         decision = o.evaluate(request, agent=agent)
         steps = list(decision.steps)
         subject = request.task_id or decision.digest[:16]
+
+        station_block = blocked_reason(o)
+        if station_block:
+            o.log(
+                request.agent_id,
+                "agent",
+                "station.console.denied",
+                subject,
+                {"reason": station_block, "action_type": request.action_type},
+                decision.tier,
+            )
+            self._tail(steps, 7, "skipped", station_block)
+            return PerformResult("denied", decision, steps, error=station_block)
 
         idem_digest = self.idempotency_digest(request) if request.idempotency_key else None
         if request.idempotency_key:
@@ -249,6 +263,9 @@ class GovernedExecutor:
             "digest": decision.digest,
         }
         try:
+            station_block = blocked_reason(o)
+            if station_block:
+                raise PermissionError(station_block)
             raw_output = o.tools.execute(decision.tool_id, request.action_type, ctx)
         except Exception as exc:  # noqa: BLE001 - every tool failure is recorded, never swallowed
             error = f"{type(exc).__name__}: {exc}"
