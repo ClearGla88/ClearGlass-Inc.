@@ -55,6 +55,11 @@ class ReasonBody(Body):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class StationProbeBody(Body):
+    agent_id: str = Field(pattern=r"^[a-z]+\.[a-z0-9-]{2,40}$")
+    reason: str = Field(min_length=8, max_length=2000)
+
+
 class DecisionBody(Body):
     decision: Literal["approve", "reject", "modify"]
     reason: str = Field(min_length=1, max_length=2000)
@@ -683,6 +688,62 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         from agent_core.station_capabilities import grant
 
         return grant(_office(request), p, station, agent_id, allow, body.reason)
+
+    @app.post("/stations/{station}/probe", tags=["stations"], status_code=201)
+    def station_probe(
+        station: Literal["dish", "studio", "workbench"],
+        body: StationProbeBody,
+        request: Request,
+        p: Principal = Operator,
+    ) -> dict[str, Any]:
+        from agent_core.station_adapters import COMMAND, WEB_URL
+        from agent_core.station_capabilities import capability_block
+        from agent_core.station_console import blocked_reason
+
+        office = _office(request)
+        actions = {
+            "dish": ("station.web_read", "station.dish", {"url": WEB_URL}),
+            "studio": ("station.image_generate", "station.studio", {"palette": "blue"}),
+            "workbench": (
+                "station.terminal_check",
+                "station.workbench",
+                {"image": os.environ.get("OFFICE_WORKBENCH_IMAGE", ""), "command": COMMAND},
+            ),
+        }
+        action, tool, params = actions[station]
+        agent = office.agent(body.agent_id)
+        if agent is None or tool not in agent.tools:
+            raise HTTPException(403, "agent must already hold the matching tool")
+        if office.halted:
+            raise HTTPException(409, "emergency stop engaged")
+        denied = blocked_reason(office) or capability_block(office, agent.id, action)
+        if denied:
+            raise HTTPException(409, denied)
+        if agent.status not in ("idle", "completed", "failed"):
+            raise HTTPException(409, "agent unavailable for a new probe")
+        mission = office.create_mission(
+            {
+                "title": f"Station probe: {station}",
+                "objective": "Execute the bounded station verification through existing governance.",
+                "department": agent.department,
+                "owner": agent.id,
+                "mode": "production",
+                "constraints": ["Station probe only; no commercial action", body.reason],
+                "tasks": [
+                    {
+                        "key": "probe",
+                        "title": f"Verify {station}",
+                        "assignee": agent.id,
+                        "action": {"type": action, "params": params},
+                        "max_attempts": 1,
+                    }
+                ],
+            },
+            created_by=p.id,
+        )
+        office.log(p.id, "human", "station.probe_requested", mission.id, {"station": station, "reason": body.reason})
+        office.run_mission(mission.id)
+        return office.mission_detail(mission.id)
 
     @app.get("/stations/console", tags=["stations"])
     def console_state(request: Request, _: Principal = Viewer) -> dict[str, Any]:
