@@ -24,8 +24,8 @@ type ProbeReceipt = {
   tasks: { id: string; status: string; approval_id?: string | null; error?: string | null }[];
 };
 
-export function StationPanel({ data, agents }: { data: Inventory; agents: { id: string; name: string }[] }) {
-  const [selected, setSelected] = useState("console");
+export function StationPanel({ data, agents, initialStation }: { data: Inventory; agents: { id: string; name: string }[]; initialStation?: string }) {
+  const [selected, setSelected] = useState(data.stations.some(s => s.id === initialStation) ? initialStation! : "console");
   const [reason, setReason] = useState("");
   const [agent, setAgent] = useState("");
   const [receipt, setReceipt] = useState<ProbeReceipt | null>(null);
