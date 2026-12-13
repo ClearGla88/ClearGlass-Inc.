@@ -1,0 +1,142 @@
+"""Station inventory and additional deny-only gates for existing offline skills.
+
+A station never grants an underlying tool permission or bypasses existing policy.
+Unsupported adapters cannot be powered. This is not a process sandbox.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from agent_core.approvals import ApprovalError
+from agent_core.station_console import STATES, enabled, snapshot
+
+if TYPE_CHECKING:
+    from agent_core.approvals import Principal
+    from agent_core.office import Office
+
+STATIONS = {
+    "console": ("COMPUTE", True, "Offline deterministic execution only"),
+    "intel_cab": ("FILES", True, "Existing scoped JSON dataset reads only"),
+    "core": ("MEMORY", True, "Existing memory-vault actions only"),
+    "dish": ("WEB", False, "Live web adapter and network policy not validated"),
+    "studio": ("IMAGES", False, "Image adapter and IP checks not validated"),
+    "workbench": ("TERMINAL", False, "Container isolation and cancellation not validated"),
+}
+ACTION_STATIONS = {
+    "leads.research": "intel_cab",
+    "memory.write_task": "core",
+    "memory.propose_long_term": "core",
+    "research.collect": "dish",
+    "research.summarize": "dish",
+    "osint.public_research": "dish",
+    "tests.run_sandbox": "workbench",
+}
+KEY = "stations.capabilities.v1"
+
+
+def _state(office: Office) -> dict:
+    state = office.store.get_state(KEY, {})
+    return state if isinstance(state, dict) else {}
+
+
+def inventory(office: Office) -> dict:
+    state = _state(office)
+    stations = []
+    for name, (cap, available, note) in STATIONS.items():
+        item = state.get(name, {})
+        status = snapshot(office)["status"] if name == "console" else item.get("status", "not_built")
+        stations.append(
+            {
+                "id": name,
+                "capability": cap,
+                "status": status if status in STATES else "offline",
+                "adapter_ready": available,
+                "note": note,
+                "grants": item.get("grants", []) if name != "console" else ["default"],
+                "usage": None,
+                "cancellation_verified": False,
+            }
+        )
+    return {"enabled": enabled(), "stations": stations}
+
+
+def _operator(principal: Principal, reason: str) -> None:
+    if principal.kind != "human" or principal.role != "operator":
+        raise ApprovalError("human operator required")
+    if not enabled() or len(reason.strip()) < 8:
+        raise ApprovalError("enable the pilot and supply a reason of at least eight characters")
+
+
+def configure(
+    office: Office, principal: Principal, station: str, status: str, reason: str
+) -> dict:
+    from agent_core.station_console import set_status
+
+    _operator(principal, reason)
+    if station not in STATIONS or status not in STATES:
+        raise ApprovalError("unknown station or status")
+    if status == "powered" and not STATIONS[station][1]:
+        raise ApprovalError("station adapter is not validated; power-on refused")
+    if station == "console":
+        set_status(office, principal, status, reason)
+        return inventory(office)
+    with office.store.lock:
+        state = _state(office)
+        item = dict(state.get(station, {}))
+        office.log(
+            principal.id,
+            "human",
+            "station.change_requested",
+            station,
+            {"previous": item.get("status", "not_built"), "status": status, "reason": reason},
+            "high",
+        )
+        item["status"] = status
+        state[station] = item
+        office.store.set_state(KEY, state)
+    return inventory(office)
+
+
+def grant(
+    office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str
+) -> dict:
+    _operator(principal, reason)
+    if station not in STATIONS or station == "console" or office.agent(agent_id) is None:
+        raise ApprovalError("unknown agent or non-Console station")
+    with office.store.lock:
+        state = _state(office)
+        item = dict(state.get(station, {}))
+        grants = set(item.get("grants", []))
+        if allow:
+            grants.add(agent_id)
+        else:
+            grants.discard(agent_id)
+        office.log(
+            principal.id,
+            "human",
+            "station.grant_changed",
+            station,
+            {"agent_id": agent_id, "allow": allow, "reason": reason},
+            "high",
+        )
+        item["grants"] = sorted(grants)
+        state[station] = item
+        office.store.set_state(KEY, state)
+    return inventory(office)
+
+
+def capability_block(office: Office, agent_id: str, action_type: str) -> str | None:
+    if not enabled():
+        return None
+    station = ACTION_STATIONS.get(action_type)
+    if station is None:
+        return None  # no additional station needed by this existing offline action
+    if not STATIONS[station][1]:
+        return f"{station}: adapter is not validated"
+    item = _state(office).get(station, {})
+    if item.get("status") != "powered":
+        return f"{station}: station is not powered"
+    if agent_id not in item.get("grants", []):
+        return f"{station}: agent has no station grant"
+    return None
