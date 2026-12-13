@@ -4,7 +4,7 @@ import hashlib
 import pytest
 from fastapi.testclient import TestClient
 
-from agent_core import station_adapters
+from agent_core import station_adapters, station_capabilities
 from apps.api.main import create_app
 from apps.api.security import Settings
 from tests.conftest import make_office
@@ -26,14 +26,14 @@ def station_client(monkeypatch):
 
 def power_and_grant(client, office, station, agent_id, tool):
     agent = office.agent(agent_id)
-    assert client.patch(
-        f"/agents/{agent_id}", headers=OP, json={"tools": [*agent.tools, tool]}
-    ).status_code == 200
+    response = client.patch(f"/agents/{agent_id}", headers=OP, json={"tools": [*agent.tools, tool]})
+    assert response.status_code == 200
     for path in ["/stations/console/state/powered", f"/stations/{station}/state/powered"]:
         assert client.post(path, headers=OP, json={"reason": "Test station power"}).status_code == 200
-    assert client.post(
+    response = client.post(
         f"/stations/{station}/grants/{agent_id}/true", headers=OP, json={"reason": "Test scoped grant"}
-    ).status_code == 200
+    )
+    assert response.status_code == 200
 
 
 def test_probe_auth_and_no_automatic_grants(station_client):
@@ -91,9 +91,32 @@ def test_offline_station_refuses_http_probe(station_client):
     client, office = station_client
     agent_id = "growth.content-writer"
     power_and_grant(client, office, "studio", agent_id, "station.studio")
-    assert client.post(
-        "/stations/studio/state/offline", headers=OP, json={"reason": "Stop station execution"}
-    ).status_code == 200
-    assert client.post(
+    response = client.post("/stations/studio/state/offline", headers=OP, json={"reason": "Stop station execution"})
+    assert response.status_code == 200
+    response = client.post(
         "/stations/studio/probe", headers=OP, json={"agent_id": agent_id, "reason": "Verify station stop"}
-    ).status_code == 409
+    )
+    assert response.status_code == 409
+
+
+def test_workbench_http_probe_queues_exact_approval(station_client, monkeypatch):
+    client, office = station_client
+    monkeypatch.setenv("OFFICE_WORKBENCH_LOCAL", "1")
+    monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", "sha256:" + "a" * 64)
+    monkeypatch.setattr(station_capabilities, "workbench_ready", lambda: True)
+    agent_id = "eng.devops"
+    power_and_grant(client, office, "workbench", agent_id, "station.workbench")
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("terminal must not run before approval")
+
+    monkeypatch.setattr(station_adapters.subprocess, "run", unexpected)
+    response = client.post(
+        "/stations/workbench/probe", headers=OP, json={"agent_id": agent_id, "reason": "Verify terminal approval"}
+    )
+    assert response.status_code == 201, response.text
+    task = response.json()["tasks"][0]
+    assert task["status"] == "waiting_approval", task
+    approval = client.get(f"/approvals/{task['approval_id']}", headers=VW).json()
+    assert approval["status"] == "pending"
+    assert approval["action_type"] == "station.terminal_check"
