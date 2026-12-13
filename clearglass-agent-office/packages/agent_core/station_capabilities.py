@@ -68,9 +68,7 @@ def _operator(principal: Principal, reason: str) -> None:
         raise ApprovalError("enable the pilot and supply a reason of at least eight characters")
 
 
-def configure(
-    office: Office, principal: Principal, station: str, status: str, reason: str
-) -> dict:
+def configure(office: Office, principal: Principal, station: str, status: str, reason: str) -> dict:
     from agent_core.station_console import set_status
 
     _operator(principal, reason)
