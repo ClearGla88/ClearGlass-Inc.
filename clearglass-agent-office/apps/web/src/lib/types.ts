@@ -126,7 +126,15 @@ export interface Kpis {
   };
 }
 
+export interface CityStation {
+  id: string; capability: string; status: string; adapter_ready: boolean;
+  probe_required?: boolean; probe_verified?: boolean; probe_last_event?: string | null;
+  note: string; grants: string[]; usage: number | null; cancellation_verified: boolean;
+}
+
 export interface Snapshot {
+  station_inventory?: { enabled: boolean; stations: CityStation[] };
+  station_action_map?: Record<string, string>;
   generated_at: string;
   source: "live" | "snapshot";
   auto_start?: { enabled: boolean; interval_seconds: number };
