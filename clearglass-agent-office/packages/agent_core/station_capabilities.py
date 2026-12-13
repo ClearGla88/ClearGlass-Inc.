@@ -96,9 +96,7 @@ def configure(office: Office, principal: Principal, station: str, status: str, r
     return inventory(office)
 
 
-def grant(
-    office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str
-) -> dict:
+def grant(office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str) -> dict:
     _operator(principal, reason)
     if station not in STATIONS or station == "console" or office.agent(agent_id) is None:
         raise ApprovalError("unknown agent or non-Console station")
