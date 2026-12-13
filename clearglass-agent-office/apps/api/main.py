@@ -662,6 +662,18 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         return o.vault.describe(o.tool_list())
 
     # -- emergency stop ---------------------------------------------------------------------------
+    @app.get("/stations/console", tags=["stations"])
+    def console_state(request: Request, _: Principal = Viewer) -> dict[str, Any]:
+        from agent_core.station_console import snapshot
+
+        return snapshot(_office(request))
+
+    @app.post("/stations/console/{status}", tags=["stations"])
+    def console_status(status: str, body: ReasonBody, request: Request, p: Principal = Operator) -> dict[str, Any]:
+        from agent_core.station_console import set_status
+
+        return set_status(_office(request), p, status, body.reason)
+
     @app.get("/emergency-stop", tags=["emergency"])
     def emergency_state(request: Request, _: Principal = Viewer) -> dict[str, Any]:
         return _office(request).halt_state()
