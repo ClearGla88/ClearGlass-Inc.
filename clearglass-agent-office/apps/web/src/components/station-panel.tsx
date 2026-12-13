@@ -8,6 +8,9 @@ export type Station = {
   capability: string;
   status: string;
   adapter_ready: boolean;
+  probe_required?: boolean;
+  probe_verified?: boolean;
+  probe_last_event?: string | null;
   note: string;
   grants: string[];
   usage: number | null;
@@ -32,14 +35,15 @@ export function StationPanel({ data, agents }: { data: Inventory; agents: { id: 
             className="glass min-h-32 rounded-xl border border-line p-4 text-left">
             <p className="mono text-xs text-accent">{s.capability}</p>
             <p className="mt-2 font-semibold">{s.id.replaceAll("_", " ").toUpperCase()}</p>
-            <p className="mt-2 text-sm" style={{ color: s.status === "powered" && s.adapter_ready ? "var(--cg-ok)" : "var(--cg-warn)" }}>{s.status}</p>
-            <p className="mt-1 text-xs text-faint">{s.adapter_ready ? "Limited local adapter" : "Adapter blocked"}</p>
+            <p className="mt-2 text-sm" style={{ color: s.status === "powered" && s.adapter_ready && (!s.probe_required || s.probe_verified) ? "var(--cg-ok)" : "var(--cg-warn)" }}>{s.status}</p>
+            <p className="mt-1 text-xs text-faint">{!s.adapter_ready ? "Adapter blocked" : s.probe_required ? (s.probe_verified ? "Last probe passed" : "Configured · probe required") : "Limited local adapter"}</p>
           </button>
         ))}
       </div>
       <section className="glass space-y-3 rounded-xl border border-line p-4">
         <h2 className="text-lg font-semibold">{station.capability} controls</h2>
         <p className="text-sm">{station.note}</p>
+        {station.probe_required && <p className="text-xs text-faint">Latest probe: {station.probe_last_event ?? "not recorded"} · {station.probe_verified ? "Passed" : "Not verified"}</p>}
         <p className="text-xs text-faint">Usage: unknown · In-flight cancellation: unverified</p>
         <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>
         <label className="block text-sm">Owner reason

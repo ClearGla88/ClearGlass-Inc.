@@ -34,6 +34,9 @@
     "bind_to_payload": true
   },
   "actions": {
+    "station.web_read": {"domain":"research","level":"read","tier":"high","verify":"citations","external":true},
+    "station.image_generate": {"domain":"content","level":"propose","tier":"low","verify":"artifact"},
+    "station.terminal_check": {"domain":"tests","level":"execute","tier":"high","verify":"artifact"},
     "research.collect":          {"domain": "research",   "level": "read",    "tier": "low",      "verify": "artifact"},
     "research.summarize":        {"domain": "research",   "level": "propose", "tier": "low",      "verify": "citations"},
     "osint.public_research":     {"domain": "research",   "level": "read",    "tier": "low",      "verify": "citations", "lawful_sources_only": true},

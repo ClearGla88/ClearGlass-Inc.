@@ -44,6 +44,7 @@ from agent_core.models import (
 from agent_core.providers import OfflineProvider, TextProvider
 from agent_core.sandbox_runner import SandboxRunner
 from agent_core.skills import HANDLERS
+from agent_core.station_adapters import HANDLERS as STATION_HANDLERS
 from agent_core.store import Store
 from agent_core.util import Clock, IdFactory, parse_iso, random_ids
 from agent_core.workflow import WorkflowEngine, WorkflowError
@@ -95,7 +96,7 @@ class Office:
         self.policy = self.config.policy
         self.engine = PolicyEngine(self.policy)
         self.tools = ToolRegistry(self.config.tools)
-        for action_type, handler in (*HANDLERS.items(), *REVENUE_HANDLERS.items()):
+        for action_type, handler in (*HANDLERS.items(), *REVENUE_HANDLERS.items(), *STATION_HANDLERS.items()):
             self.tools.register(action_type, handler)
         self.vault = SecretVault(env)
         self.memory = MemoryVault(self.store, self.clock, self.ids, self.log)
