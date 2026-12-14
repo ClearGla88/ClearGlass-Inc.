@@ -2,11 +2,15 @@
 
 import { useId, useState, useSyncExternalStore } from "react";
 import styles from "./agent-flow.module.css";
+import type { CityStation } from "@/lib/types";
 
 type AgentMarker = { id: string; callsign: string; status: string };
 const COLUMNS = 5;
 const WIDTH = 720;
 const ROW_HEIGHT = 128;
+const STATION_OFFSET = 108;
+const BUILDINGS = ["console", "intel_cab", "core", "dish", "studio", "workbench"] as const;
+const CAPABILITIES = ["COMPUTE", "FILES", "MEMORY", "WEB", "IMAGES", "TERMINAL"] as const;
 const STATUS_COLORS: Record<string, string> = {
   working: "#67e8f9", waiting_for_approval: "#fbbf24", failed: "#fb7185",
   blocked: "#fb7185", completed: "#34d399", paused: "#c4b5fd",
@@ -34,8 +38,10 @@ function Robot({ color }: { color: string }) {
   </>;
 }
 
-export function AgentFlow({ visible, selected, select, demo, halted, recentAgentIds }: {
+export function AgentFlow({ visible, selected, select, demo, halted, recentAgentIds, stationInventory, stationActivity }: {
   visible: AgentMarker[]; selected?: string; select: (id: string) => void; demo: boolean; halted: boolean; recentAgentIds: string[];
+  stationInventory?: { enabled: boolean; stations: CityStation[] };
+  stationActivity: { station: string; agent: string; at: string }[];
 }) {
   const id = useId();
   const allowMotion = useSyncExternalStore(subscribeMotion, motionAllowed, () => false);
@@ -48,7 +54,7 @@ export function AgentFlow({ visible, selected, select, demo, halted, recentAgent
   const recent = new Set(demo ? [] : recentAgentIds);
   const moving = !halted && !paused && allowMotion;
   const rows = Math.ceil(visible.length / COLUMNS);
-  const height = Math.max(180, rows * ROW_HEIGHT + 48);
+  const height = Math.max(180, rows * ROW_HEIGHT + 48) + STATION_OFFSET;
 
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -77,9 +83,41 @@ export function AgentFlow({ visible, selected, select, demo, halted, recentAgent
         <rect x="12" y="13" width="696" height={height-26} rx="22" fill={`url(#${id}-floor)`} stroke="#587397" strokeWidth="2"/>
         <rect x="20" y="20" width="680" height={height-40} rx="16" fill={`url(#${id}-tiles)`}/>
         <text x="35" y="39" fill="#d0eaff" fontSize="12" fontFamily="monospace" letterSpacing="2">CLEARGLASS / OPERATIONS FLOOR</text>
-        <path d={`M43 70 V${height-33} H678 V70`} fill="none" stroke="#3b5774" strokeWidth="2"/>
+        <path d={`M43 ${70 + STATION_OFFSET} V${height-33} H678 V${70 + STATION_OFFSET}`} fill="none" stroke="#3b5774" strokeWidth="2"/>
+        <text x="35" y="58" fill="#a6bfd6" fontSize="9" fontFamily="monospace">CAPABILITY DISTRICT · STATUS FROM API</text>
+        {BUILDINGS.map((building,index) => {
+          const station = demo ? undefined : stationInventory?.stations.find(s => s.id === building);
+          const operational = !halted && stationInventory?.enabled && station?.adapter_ready &&
+            station.status === "powered" && (!station.probe_required || station.probe_verified);
+          const color = !station ? "#94a3b8" : operational ? "#34d399" :
+            halted || station.status === "offline" || station.status === "not_built" ? "#fb7185" : "#fbbf24";
+          const x = 36 + index * 109;
+          const state = !station ? "UNKNOWN" : halted ? "HALTED" : !stationInventory?.enabled ? "INACTIVE" :
+            operational ? "READY" : station.status.replaceAll("_"," ").toUpperCase();
+          return <a key={building} href={`/stations?station=${building}`} data-station-building={building}>
+            <g transform={`translate(${x} 68)`}>
+              <path d="M0 13 L49 0 L98 13 V76 H0 Z" fill="#162d45" stroke={color}/>
+              <rect x="7" y="19" width="84" height="50" rx="4" fill="#0c1729" stroke="#41607d"/>
+              <circle cx="85" cy="9" r="4" fill={color}/>
+              <text x="49" y="33" textAnchor="middle" fontSize="10" fontWeight="bold" fill="#e7f3ff">{building.replaceAll("_"," ").toUpperCase()}</text>
+              <text x="49" y="47" textAnchor="middle" fontSize="9" fill="#a2c8dc">{CAPABILITIES[index]}</text>
+              <text x="49" y="61" textAnchor="middle" fontSize="8" fill={color}>{state}</text>
+            </g>
+          </a>;
+        })}
+        {!demo && !halted && stationInventory?.enabled && stationActivity.map((event,i) => {
+          const building = BUILDINGS.findIndex(s => s === event.station);
+          const agent = visible.findIndex(a => a.id === event.agent);
+          if (building < 0 || agent < 0) return null;
+          const sx = 85 + building * 109;
+          const ax = 108 + agent % COLUMNS * 126;
+          const ay = 78 + STATION_OFFSET + Math.floor(agent / COLUMNS) * ROW_HEIGHT;
+          return <path key={`${event.station}-${event.agent}-${i}`} d={`M${sx} 144 V155 H${ax} V${ay-25}`}
+            stroke="#66cbe4" strokeOpacity=".45" strokeDasharray="3 5" fill="none" pointerEvents="none"
+            data-station-activity="recorded-completion"><title>{event.station} · {event.at} · recorded execution</title></path>;
+        })}
         {Array.from({length:rows}, (_,row)=>{
-          const y = 93 + row * ROW_HEIGHT;
+          const y = 93 + STATION_OFFSET + row * ROW_HEIGHT;
           const energized = !halted && visible.slice(row * COLUMNS,(row+1)*COLUMNS).some((a) => a.status === "working" || sampleIds.has(a.id));
           const rail = `M58 ${y} H662 Q679 ${y} 679 ${y+17} Q679 ${y+34} 662 ${y+34} H58 Q41 ${y+34} 41 ${y+17} Q41 ${y} 58 ${y}Z`;
           return <g key={row} fill="none" strokeLinejoin="round">
@@ -90,7 +128,7 @@ export function AgentFlow({ visible, selected, select, demo, halted, recentAgent
           </g>;
         })}
         {visible.map((a,i)=>{
-          const x = 108 + (i % COLUMNS) * 126, y = 78 + Math.floor(i / COLUMNS) * ROW_HEIGHT;
+          const x = 108 + (i % COLUMNS) * 126, y = 78 + STATION_OFFSET + Math.floor(i / COLUMNS) * ROW_HEIGHT;
           const color = STATUS_COLORS[a.status] ?? "#a2b5ce";
           const rehearsal = sampleIds.has(a.id);
           const active = a.status === "working" || rehearsal;
@@ -117,6 +155,6 @@ export function AgentFlow({ visible, selected, select, demo, halted, recentAgent
         })}
       </svg>
     </div>)}
-    <p className="text-xs text-dim">Belts illustrate workflow. Agents marked working move; idle, paused and approval-waiting agents stay at their stations. Motion reflects the current snapshot, not physical movement or live traffic. Reduced-motion settings are respected.</p>
+    <p className="text-xs text-dim">Station connections show recorded executions in the last five minutes, not active network traffic. Belts illustrate workflow. Agents marked working move; idle, paused and approval-waiting agents stay at their stations. Motion reflects the current snapshot, not physical movement or live traffic. Reduced-motion settings are respected.</p>
   </div>;
 }

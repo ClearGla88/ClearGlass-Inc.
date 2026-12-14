@@ -6,6 +6,19 @@ import { recentCompletions } from "@/lib/office-activity";
 export default async function CommandCity() {
   const { snap, live } = await getSnapshot();
   const completions = recentCompletions(snap, live);
+  const stationInventory = live ? snap.station_inventory : undefined;
+  const actionMap = live ? snap.station_action_map ?? {} : {};
+  const snapshotTime = Date.parse(snap.generated_at);
+  const stationActivity = live && stationInventory?.enabled && Number.isFinite(snapshotTime)
+    ? snap.audit.events.flatMap(event => {
+        const action = event.payload.action_type;
+        const age = snapshotTime - Date.parse(event.ts);
+        if (event.event_type !== "action.executed" || event.actor_type !== "agent" ||
+            typeof action !== "string" || !Number.isFinite(age) || age < 0 || age > 300_000) return [];
+        const station = actionMap[action] ?? "console";
+        return [{ station, agent: event.actor, at: event.ts }];
+      })
+    : [];
   const agents = snap.agents.map(a => {
     const missions = snap.missions.filter(m => m.status === "active" && m.tasks.some(t => t.assignee === a.id));
     const tasks = missions.flatMap(m => m.tasks.filter(t => t.assignee === a.id));
@@ -32,7 +45,7 @@ export default async function CommandCity() {
     </header>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{metrics.map(([name,value])=>
       <div className="glass p-4" key={name}><p className="text-xs text-dim">{name}</p><p className="mt-2 text-lg font-semibold">{value}</p></div>)}</div>
-    <AgentCity demo={!live} recentAgentIds={[...new Set(completions.map((entry)=>entry.assignee))]} halted={snap.emergency.halted} agents={agents} departments={snap.departments.map(d=>({id:d.id,name:d.name}))} />
+    <AgentCity stationInventory={stationInventory} stationActivity={stationActivity} demo={!live} recentAgentIds={[...new Set(completions.map((entry)=>entry.assignee))]} halted={snap.emergency.halted} agents={agents} departments={snap.departments.map(d=>({id:d.id,name:d.name}))} />
     <section className="glass p-4" aria-label="Recent task completions">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">Recent task completions</h2>
