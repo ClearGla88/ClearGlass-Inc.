@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -30,6 +31,7 @@ for sub in ("packages", ""):
 
 from agent_core.approvals import Principal  # noqa: E402
 from agent_core.office import Office  # noqa: E402
+from agent_core.production_guard import require_nonproduction  # noqa: E402
 from agent_core.providers import provider_from_env  # noqa: E402
 from agent_core.util import SteppingClock, sequential_ids  # noqa: E402
 
@@ -168,8 +170,6 @@ def cmd_plan_check(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
-    import os
-
     import uvicorn
 
     os.environ.setdefault("OFFICE_DB", args.db)
@@ -178,6 +178,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    require_nonproduction(os.environ.get("OFFICE_ENV", "development"))
     parser = argparse.ArgumentParser(description="ClearGlass Agent Office")
     parser.add_argument("--db", default=str(DEFAULT_DB), help="SQLite database path")
     sub = parser.add_subparsers(dest="cmd", required=True)

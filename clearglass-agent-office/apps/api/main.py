@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 from agent_core.approvals import ApprovalError, Principal  # noqa: E402
 from agent_core.models import Decision, Report, Simulation  # noqa: E402
 from agent_core.office import Office, OfficeError  # noqa: E402
+from agent_core.production_guard import require_nonproduction  # noqa: E402
 from agent_core.providers import OfflineProvider, provider_from_env  # noqa: E402
 from agent_core.reports import compute_kpis  # noqa: E402
 from apps.api.security import RateLimiter, Settings, require_operator, require_viewer  # noqa: E402
@@ -300,6 +301,9 @@ def _office(request: Request) -> Office:
 def create_app(office: Office | None = None, settings: Settings | None = None) -> FastAPI:
     holder: dict[str, Any] = {}
 
+    if office is None:
+        require_nonproduction(settings.env if settings else os.environ.get("OFFICE_ENV", "development"))
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # noqa: ANN202
         stop = asyncio.Event()
@@ -320,6 +324,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         holder["owned"] = True
     settings = settings or Settings.from_env(office.company().operator["id"])
     settings.validate()
+    require_nonproduction(settings.env)
     auto_start = os.environ.get("OFFICE_AUTO_START") == "1"
     if auto_start and (not settings.operator_token or not isinstance(office.provider, OfflineProvider)):
         raise RuntimeError("Automatic startup requires operator authentication and the offline template provider")
