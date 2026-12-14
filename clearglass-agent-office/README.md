@@ -154,3 +154,17 @@ clearglass-agent-office/
 The brief named the Python packages `agent-core`, `policy-engine`, `memory`, `tools`, and `audit`. They are
 `agent_core`, `policy_engine`, `memory_vault`, `tool_registry`, and `audit_ledger` here: hyphens cannot be imported in
 Python, and `memory`, `tools`, and `audit` would collide with other modules (the repository root already has `tools/`).
+
+### Opt-in OpenAI drafting (not a production release)
+
+The server-only Responses API provider rewrites draft text. It has no tools,
+cannot approve work, and falls back to the offline template on error or
+incomplete output. Install the optional OpenAI Python SDK in the isolated
+runtime, select a model approved for your API project, and supply the API key
+through the host's secret store. Never paste keys in chat or put them in a UI,
+repository, or build log. The provider requires `OFFICE_LLM_PROVIDER=openai`,
+`OFFICE_OPENAI_LIVE=1`, `OFFICE_OPENAI_MODEL`, and `OPENAI_API_KEY`.
+Keep the flag off until the host, data allowed to leave it, and API budget
+are approved. The provider caps each request; it does not enforce a project
+budget. Use synthetic drafts for the first smoke test. No change to the
+production guard or staging dispatcher is made here.

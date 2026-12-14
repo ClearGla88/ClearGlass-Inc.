@@ -9,7 +9,7 @@ from psycopg import Connection
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent_core.oidc_boundary import IdentityError, TokenVerifier
-from agent_core.postgres_candidate import BoundaryError, PostgresCandidate
+from agent_core.postgres_candidate import BoundaryError, PostgresCandidate, QueueCapacityError, staging_job_fingerprint
 
 
 class DraftBody(BaseModel):
@@ -19,6 +19,11 @@ class DraftBody(BaseModel):
 
 class JobBody(DraftBody):
     kind: Literal["content.draft", "briefing.compile"]
+
+
+class ApprovalBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 def create_staging_app(verifier: TokenVerifier, connect: Callable[[], Connection]) -> FastAPI:
@@ -71,8 +76,22 @@ def create_staging_app(verifier: TokenVerifier, connect: Callable[[], Connection
     ) -> dict[str, str]:
         try:
             created = store.enqueue(job_id, body.kind, {"text": body.text})
+        except QueueCapacityError as exc:
+            raise HTTPException(429, "staging queue is at capacity") from exc
         except BoundaryError as exc:
             raise HTTPException(409, "job rejected") from exc
-        return {"status": "queued" if created else "existing", "classification": "staging"}
+        return {
+            "status": "queued" if created else "existing",
+            "classification": "staging",
+            "fingerprint": staging_job_fingerprint(body.kind, {"text": body.text}),
+        }
+
+    @app.post("/jobs/{job_id}/approval")
+    def approve_job(
+        job_id: UUID, body: ApprovalBody, store: Annotated[PostgresCandidate, Depends(operator)]
+    ) -> dict[str, str]:
+        if not store.approve(job_id, body.fingerprint):
+            raise HTTPException(409, "approval not recorded")
+        return {"status": "approved", "classification": "staging"}
 
     return app
