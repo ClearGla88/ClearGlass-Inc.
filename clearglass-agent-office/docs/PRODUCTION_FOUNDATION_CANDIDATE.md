@@ -52,3 +52,29 @@ not the legacy app entrypoint. The CLI also refuses production mode. The local
 legacy auto-start test uses authenticated test mode; production is still denied.
 The local launcher/compose now use authenticated local mode. No application
 instance or database has been deployed.
+
+## Queue admission and staging receipts
+
+For a disposable staging database, apply `002_job_events.sql` after
+`001_runtime.sql`. Give each dedicated runtime login SELECT and INSERT on
+`cg_runtime.job_events`, with no update, delete, truncate, trigger, or owner
+privileges. The candidate uses a 100-job outstanding cap per tenant/environment,
+counts both queued and leased jobs, and returns HTTP 429 on capacity. Identical
+retries remain idempotent at capacity. Receipt writes and queue transitions
+commit together; receipts carry the verified actor subject and never store
+tokens, the payload, or the result body. These are staging job receipts, not a
+replacement for the production audit ledger or human approval integration. This
+cap bounds outstanding work, not request frequency, completed-job storage, or
+external work. Existing candidate databases populated before the migration must
+not be treated as having historical attribution. For this disposable candidate,
+recreate the database rather than fabricating old events.
+
+### Bounded worker proof
+
+For the staging-only offline briefing, the queue response returns the exact
+payload fingerprint. A signed operator request can approve that fingerprint
+once at `POST /jobs/{job_id}/approval`. The staging smoke worker picks up
+approved briefings only and writes the outcome with the lease fence. It does
+not invoke OpenAI, publish, call other tools, run a scheduler, or accept real
+production data. The lease and receipt test runs on disposable PostgreSQL.
+This is not the production approval, distributed stop, or execution path.

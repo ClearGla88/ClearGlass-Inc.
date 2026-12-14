@@ -85,9 +85,60 @@ class ClaudeProvider:
         return text or None
 
 
+class OpenAIProvider:
+    """Optional, externally billed, text-only rewrite with offline fallback."""
+
+    def __init__(self, client: Any, model: str) -> None:
+        self._client = client
+        self.model = model
+        self.name = f"openai:{model}"
+
+    def rewrite(self, draft: str, purpose: str) -> str | None:
+        if not draft.strip() or len(draft) > 8000 or len(purpose) > 160:
+            return None
+        try:
+            response = self._client.responses.create(
+                model=self.model,
+                instructions=DRAFTING_SYSTEM_PROMPT,
+                input=f"Purpose: {purpose}\n\n<draft>\n{draft}\n</draft>",
+                max_output_tokens=800,
+                store=False,
+                tools=[],
+            )
+            if response.status != "completed":
+                return None
+            for item in getattr(response, "output", []) or []:
+                if any(getattr(part, "type", None) == "refusal" for part in (getattr(item, "content", None) or [])):
+                    return None
+            text = response.output_text.strip()
+            return text or None
+        except Exception as exc:  # noqa: BLE001 - the approved template is the fallback
+            log.warning("OpenAI rewrite failed (%s); keeping the template draft", type(exc).__name__)
+            return None
+
+
 def provider_from_env(env: dict[str, str] | None = None) -> TextProvider:
     env = env if env is not None else dict(os.environ)
-    if env.get("OFFICE_LLM_PROVIDER", "offline").lower() == "claude":
+    provider = env.get("OFFICE_LLM_PROVIDER", "offline").lower()
+    if provider == "openai":
+        key = env.get("OPENAI_API_KEY", "").strip()
+        model = env.get("OFFICE_OPENAI_MODEL", "").strip()
+        if env.get("OFFICE_OPENAI_LIVE") != "1" or not key or not model:
+            return OfflineProvider()
+        try:
+            from openai import OpenAI
+
+            client = OpenAI(
+                api_key=key,
+                base_url="https://api.openai.com/v1",
+                timeout=15.0,
+                max_retries=0,
+            )
+            return OpenAIProvider(client, model)
+        except Exception as exc:  # noqa: BLE001 - never break the governed work loop
+            log.warning("OpenAI setup unavailable (%s); using offline", type(exc).__name__)
+            return OfflineProvider()
+    if provider == "claude":
         try:
             return ClaudeProvider()
         except ImportError:

@@ -85,6 +85,7 @@ def pg_connect():
         with psycopg.connect(dsn) as conn:
             migration = Path(__file__).resolve().parents[1] / "infra/db/hardening/001_runtime.sql"
             conn.execute(migration.read_text(encoding="utf-8"))
+            conn.execute(migration.with_name("002_job_events.sql").read_text(encoding="utf-8"))
             for tenant, role in roles.items():
                 conn.execute(
                     "INSERT INTO cg_runtime.role_bindings (db_role, tenant, environment) VALUES (%s, %s, 'staging')",
@@ -92,6 +93,9 @@ def pg_connect():
                 )
                 conn.execute(sql.SQL("GRANT USAGE ON SCHEMA cg_runtime TO {}").format(sql.Identifier(role)))
                 conn.execute(sql.SQL("GRANT SELECT ON cg_runtime.role_bindings TO {}").format(sql.Identifier(role)))
+                conn.execute(
+                    sql.SQL("GRANT SELECT, INSERT ON cg_runtime.job_events TO {}").format(sql.Identifier(role))
+                )
                 conn.execute(
                     sql.SQL("GRANT SELECT, INSERT, UPDATE ON cg_runtime.records, cg_runtime.jobs TO {}").format(
                         sql.Identifier(role)
@@ -208,8 +212,14 @@ def test_authenticated_enqueue_persists_one_fenced_completion(pg_connect):
         body = {"kind": "briefing.compile", "text": "Synthetic staging fixture"}
         headers = {"Authorization": f"Bearer {token}"}
         assert client.post(path, json=body).status_code == 401
-        assert client.post(path, json=body, headers=headers).json()["status"] == "queued"
+        queued = client.post(path, json=body, headers=headers)
+        assert queued.json()["status"] == "queued"
         assert client.post(path, json=body, headers=headers).json()["status"] == "existing"
+        approval = {"fingerprint": queued.json()["fingerprint"]}
+        assert client.post(f"{path}/approval", json=approval).status_code == 401
+        assert client.post(f"{path}/approval", json={"fingerprint": "0" * 64}, headers=headers).status_code == 409
+        assert client.post(f"{path}/approval", json=approval, headers=headers).json()["status"] == "approved"
+        assert client.post(f"{path}/approval", json=approval, headers=headers).status_code == 409
 
     store = PostgresCandidate(connect, identity)
     claimed = store.claim()
@@ -229,3 +239,100 @@ def test_authenticated_enqueue_persists_one_fenced_completion(pg_connect):
             (job,),
         ).fetchone()
     assert stored == ("done", receipt)
+
+
+def test_queue_cap_and_attributed_receipts(pg_connect, monkeypatch):
+    from agent_core import postgres_candidate
+
+    monkeypatch.setattr(postgres_candidate, "MAX_ACTIVE_JOBS", 1)
+    connect = pg_connect("clearglass")
+    operator = PostgresCandidate(connect, Identity("submitter", "clearglass", "staging", "operator"))
+    worker = PostgresCandidate(connect, Identity("worker", "clearglass", "staging", "operator"))
+    job, next_job = uuid4(), uuid4()
+    assert operator.enqueue(job, "briefing.compile", {})
+    assert not operator.enqueue(job, "briefing.compile", {})
+    with pytest.raises(postgres_candidate.QueueCapacityError):
+        operator.enqueue(next_job, "briefing.compile", {})
+    claim = worker.claim()
+    assert claim is not None
+    with pytest.raises(postgres_candidate.QueueCapacityError):
+        operator.enqueue(next_job, "briefing.compile", {})
+    assert not worker.finish(job, uuid4(), {})
+    assert worker.finish(job, claim[3], {})
+    assert operator.enqueue(next_job, "briefing.compile", {})
+    with connect() as conn:
+        conn.execute("SELECT set_config('cg.tenant', 'clearglass', true)")
+        conn.execute("SELECT set_config('cg.environment', 'staging', true)")
+        assert conn.execute(
+            "SELECT event, actor FROM cg_runtime.job_events WHERE job_id = %s ORDER BY recorded_at", (job,)
+        ).fetchall() == [("queued", "submitter"), ("leased", "worker"), ("done", "worker")]
+
+
+def test_queue_cap_serializes_concurrent_submissions(pg_connect, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from agent_core import postgres_candidate
+
+    monkeypatch.setattr(postgres_candidate, "MAX_ACTIVE_JOBS", 1)
+    connect = pg_connect("clearglass")
+    barrier = Barrier(2)
+
+    def submit(index):
+        identity = Identity(f"operator-{index}", "clearglass", "staging", "operator")
+        store = PostgresCandidate(connect, identity)
+        barrier.wait(timeout=5)
+        try:
+            return store.enqueue(uuid4(), "briefing.compile", {})
+        except postgres_candidate.QueueCapacityError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(submit, range(2))) == [False, True]
+
+
+def test_job_completion_rolls_back_if_receipt_cannot_write(pg_connect, monkeypatch):
+    store = PostgresCandidate(pg_connect("clearglass"), Identity("operator", "clearglass", "staging", "operator"))
+    job = uuid4()
+    assert store.enqueue(job, "briefing.compile", {})
+    claim = store.claim()
+    assert claim is not None
+
+    def storage_failure(*_):
+        raise RuntimeError("simulated audit write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_record_event", storage_failure)
+        with pytest.raises(RuntimeError, match="simulated audit write failure"):
+            store.finish(job, claim[3], {})
+    assert store.finish(job, claim[3], {})
+    assert not store.finish(job, claim[3], {})
+
+
+def test_staging_worker_only_completes_approved_briefing_once(pg_connect):
+    from agent_core.postgres_candidate import staging_job_fingerprint
+    from agent_core.staging_worker import run_once
+
+    connect = pg_connect("clearglass")
+    operator = PostgresCandidate(connect, Identity("owner", "clearglass", "staging", "operator"))
+    worker = PostgresCandidate(connect, Identity("worker", "clearglass", "staging", "operator"))
+    payload = {"text": "Synthetic staging briefing"}
+    eligible, blocked = uuid4(), uuid4()
+    operator.enqueue(blocked, "briefing.compile", payload)
+    operator.enqueue(eligible, "briefing.compile", payload)
+    assert run_once(worker) is None
+    assert not operator.approve(eligible, "0" * 64)
+    assert operator.approve(eligible, staging_job_fingerprint("briefing.compile", payload))
+    assert not operator.approve(eligible, staging_job_fingerprint("briefing.compile", payload))
+    assert run_once(worker) == eligible
+    assert run_once(worker) is None
+    with connect() as conn:
+        conn.execute("SELECT set_config('cg.tenant', 'clearglass', true)")
+        conn.execute("SELECT set_config('cg.environment', 'staging', true)")
+        assert conn.execute(
+            "SELECT event, actor FROM cg_runtime.job_events WHERE job_id = %s ORDER BY recorded_at", (eligible,)
+        ).fetchall() == [("queued", "owner"), ("approved", "owner"), ("leased", "worker"), ("done", "worker")]
+        assert conn.execute("SELECT state, result FROM cg_runtime.jobs WHERE job_id = %s", (eligible,)).fetchone() == (
+            "done",
+            {"classification": "staging-offline", "briefing": payload["text"]},
+        )
