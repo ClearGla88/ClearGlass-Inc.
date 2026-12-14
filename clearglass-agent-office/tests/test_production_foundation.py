@@ -27,25 +27,37 @@ def test_signed_token_boundary():
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     identity = Identity("operator", "clearglass", "staging", "operator")
     verifier = TokenVerifier(
-        "https://issuer.example", "office-api", {"pinned": key.public_key()},
-        {"operator": identity}, "clearglass", "staging", "mfa",
+        "https://issuer.example",
+        "office-api",
+        {"pinned": key.public_key()},
+        {"operator": identity},
+        "clearglass",
+        "staging",
+        "mfa",
     )
     now = datetime.now(UTC)
     claims = {
-        "iss": verifier.issuer, "aud": verifier.audience, "sub": identity.subject,
-        "iat": now, "exp": now + timedelta(minutes=5),
-        "tenant_id": identity.tenant, "environment": identity.environment, "acr": "mfa",
+        "iss": verifier.issuer,
+        "aud": verifier.audience,
+        "sub": identity.subject,
+        "iat": now,
+        "exp": now + timedelta(minutes=5),
+        "tenant_id": identity.tenant,
+        "environment": identity.environment,
+        "acr": "mfa",
     }
 
     def token(**changes):
-        return jwt.encode(
-            {**claims, **changes}, key, algorithm="RS256", headers={"kid": "pinned", "typ": "at+jwt"}
-        )
+        return jwt.encode({**claims, **changes}, key, algorithm="RS256", headers={"kid": "pinned", "typ": "at+jwt"})
 
     assert verifier.authenticate(token()) == identity
     for change in (
-        {"aud": "other-api"}, {"iss": "https://other.example"}, {"tenant_id": "other"},
-        {"environment": "production"}, {"acr": "password"}, {"sub": "unassigned"},
+        {"aud": "other-api"},
+        {"iss": "https://other.example"},
+        {"tenant_id": "other"},
+        {"environment": "production"},
+        {"acr": "password"},
+        {"sub": "unassigned"},
         {"exp": now - timedelta(seconds=1)},
     ):
         with pytest.raises(IdentityError):

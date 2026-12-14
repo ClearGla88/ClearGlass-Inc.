@@ -33,9 +33,7 @@ class PostgresCandidate:
         if write and self.identity.role != "operator":
             raise BoundaryError("operator role required")
         with self.connect() as conn, conn.transaction():
-            row = conn.execute(
-                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user"
-            ).fetchone()
+            row = conn.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()
             if not row or any(row):
                 raise BoundaryError("privileged runtime database role forbidden")
             for table in ("cg_runtime.records", "cg_runtime.jobs"):
@@ -82,8 +80,7 @@ class PostgresCandidate:
             if row:
                 return True
             existing = conn.execute(
-                "SELECT kind, payload FROM cg_runtime.jobs "
-                "WHERE tenant = %s AND environment = %s AND job_id = %s",
+                "SELECT kind, payload FROM cg_runtime.jobs WHERE tenant = %s AND environment = %s AND job_id = %s",
                 (self.identity.tenant, self.identity.environment, job_id),
             ).fetchone()
             if not existing or existing != (kind, payload):
@@ -109,8 +106,14 @@ class PostgresCandidate:
                 "lease_until = clock_timestamp() + make_interval(secs => %s) FROM next_job "
                 "WHERE j.tenant = %s AND j.environment = %s AND j.job_id = next_job.job_id "
                 "RETURNING j.job_id, j.kind, j.payload, j.lease_token",
-                (self.identity.tenant, self.identity.environment, fence, seconds,
-                 self.identity.tenant, self.identity.environment),
+                (
+                    self.identity.tenant,
+                    self.identity.environment,
+                    fence,
+                    seconds,
+                    self.identity.tenant,
+                    self.identity.environment,
+                ),
             ).fetchone()
 
     def finish(self, job_id: UUID, fence: UUID, result: dict[str, Any], *, failed: bool = False) -> bool:
@@ -119,7 +122,13 @@ class PostgresCandidate:
                 "UPDATE cg_runtime.jobs SET state = %s, result = %s, lease_token = NULL, lease_until = NULL "
                 "WHERE tenant = %s AND environment = %s AND job_id = %s AND state = 'leased' "
                 "AND lease_token = %s AND lease_until > clock_timestamp() RETURNING job_id",
-                ("failed" if failed else "done", Jsonb(result), self.identity.tenant,
-                 self.identity.environment, job_id, fence),
+                (
+                    "failed" if failed else "done",
+                    Jsonb(result),
+                    self.identity.tenant,
+                    self.identity.environment,
+                    job_id,
+                    fence,
+                ),
             ).fetchone()
             return row is not None
