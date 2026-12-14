@@ -1,6 +1,6 @@
 {
   "description": "Revenue Floor configuration (packages/revenue_ops). Reviewed config: change it through review, then bump version. It holds published facts and tunable rules only. Owner decisions an offer still lacks are supplied when the operator approves the offer through the authenticated API, and that approval is bound to the digest of the full offer.",
-  "version": "2026.11.19-1",
+  "version": "2026.12.13-1",
   "currency": "CAD",
   "offers": [
     {
@@ -8,8 +8,8 @@
       "name": "Security Quick-Audit",
       "summary": "A read-only posture review with a branded findings report.",
       "scope": [
-        "Attack-surface review",
-        "M365 / identity hygiene",
+        "Email security records (SPF, DKIM, DMARC), one domain",
+        "Passive public DNS and TLS check",
         "Prioritized findings report",
         "30-minute readout"
       ],
@@ -17,7 +17,7 @@
       "currency": "CAD",
       "price_type": "one_time",
       "published_at": ["store.html#quick-audit", "pricing.html"],
-      "published_checked": "2026-11-19",
+      "published_checked": "2026-12-13",
       "assessment": true,
       "fulfillment_requirements": [
         "Written authorization from the client for every system in scope, recorded before any review starts",
