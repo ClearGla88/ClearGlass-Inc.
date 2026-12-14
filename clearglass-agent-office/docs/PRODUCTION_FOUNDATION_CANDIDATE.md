@@ -38,3 +38,13 @@ Existing Agent Office CI includes a disposable PostgreSQL 16 service. The
 candidate tests exercise signed access-token rejection, tenant-scoped reads,
 viewer restrictions, idempotent queue insertion and lease fencing. A green CI
 run is test evidence only, not production acceptance or deployment approval.
+
+## Staging API and CLI boundary
+
+`apps.api.staging_foundation.create_staging_app` explicitly composes the trusted
+access-token verifier with PostgreSQL scoped drafts and job enqueue. It has no
+external connector, approval, payment, dispatch or production endpoints and is
+not the legacy app entrypoint. The CLI also refuses production mode. The local
+legacy auto-start test uses authenticated test mode; production is still denied.
+The existing local launcher/compose remain blocked pending a separate local-mode
+review. No application instance or database has been deployed.

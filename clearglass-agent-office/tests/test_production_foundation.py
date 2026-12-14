@@ -63,7 +63,7 @@ def test_signed_token_boundary():
         with pytest.raises(IdentityError):
             verifier.authenticate(token(**change))
     with pytest.raises(IdentityError):
-        verifier.authenticate(jwt.encode(claims, "wrong-key", algorithm="HS256", headers={"kid": "pinned"}))
+        verifier.authenticate(jwt.encode(claims, "x" * 32, algorithm="HS256", headers={"kid": "pinned"}))
 
 
 @pytest.fixture

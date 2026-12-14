@@ -90,7 +90,7 @@ def test_manual_and_automatic_runner_share_execution_guard(office):
 def test_auto_starts_at_api_boot(office, monkeypatch):
     m = create(office, [draft("persisted")])
     monkeypatch.setenv("OFFICE_AUTO_START", "1")
-    with TestClient(create_app(office, Settings(env="production", operator_token="x" * 40))) as client:
+    with TestClient(create_app(office, Settings(env="test", operator_token="x" * 40))) as client:
         snapshot = client.get("/snapshot", headers={"Authorization": "Bearer " + "x" * 40}).json()
         assert snapshot["auto_start"]["enabled"]
         end = monotonic() + 2
