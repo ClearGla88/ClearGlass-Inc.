@@ -15,7 +15,7 @@ export type AuthMode = "required" | "locked" | "open-dev";
 
 export function authMode(): AuthMode {
   if (process.env.OFFICE_CONSOLE_PASSPHRASE && process.env.OFFICE_SESSION_SECRET) return "required";
-  if (process.env.OFFICE_ENV === "production") return "locked";
+  if (["production", "local"].includes(process.env.OFFICE_ENV ?? "")) return "locked";
   return "open-dev";
 }
 

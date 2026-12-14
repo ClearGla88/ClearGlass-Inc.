@@ -29,9 +29,9 @@ a fail-closed legacy API startup guard. It is not a complete migration of Office
   PostgreSQL store and ledger adapters, migration parity, emergency-stop
   integration, durable dispatcher, operator session flow, tenant-role grants,
   audit anchoring, production recovery drill and independent testing remain open.
-- Legacy API production startup is blocked intentionally. The existing local
-  compose example sets OFFICE_ENV=production; do not merge this branch until
-  its local-only mode and operational migration plan are reviewed. No deploy.
+- Legacy API production startup is blocked intentionally. The local launcher
+  and compose use explicit authenticated local mode with offline providers;
+  the compose daily-loop worker is opt-in. No deploy.
 - Rollback: discard the draft branch; no data migration is run automatically.
   If the candidate schema was applied to a disposable DB, discard that DB
   rather than touching the legacy database. No production data should be used.
@@ -50,5 +50,5 @@ access-token verifier with PostgreSQL scoped drafts and job enqueue. It has no
 external connector, approval, payment, dispatch or production endpoints and is
 not the legacy app entrypoint. The CLI also refuses production mode. The local
 legacy auto-start test uses authenticated test mode; production is still denied.
-The existing local launcher/compose remain blocked pending a separate local-mode
-review. No application instance or database has been deployed.
+The local launcher/compose now use authenticated local mode. No application
+instance or database has been deployed.

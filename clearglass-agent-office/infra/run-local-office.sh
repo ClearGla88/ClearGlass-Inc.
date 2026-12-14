@@ -11,7 +11,7 @@ fi
 "$PY" -c 'import fastapi, uvicorn'
 new_key() { "$PY" -c 'import secrets; print(secrets.token_urlsafe(36))'; }
 # Always generate separate local-only credentials; do not inherit external connector keys.
-export OFFICE_ENV=production OFFICE_LLM_PROVIDER=offline NEXT_TELEMETRY_DISABLED=1
+export OFFICE_ENV=local OFFICE_LLM_PROVIDER=offline NEXT_TELEMETRY_DISABLED=1
 export OFFICE_AUTO_START="${OFFICE_AUTO_START:-1}"
 export OFFICE_OPERATOR_TOKEN="$(new_key)" OFFICE_CONSOLE_PASSPHRASE="$(new_key)" OFFICE_SESSION_SECRET="$(new_key)"
 export OFFICE_API_TOKEN="$OFFICE_OPERATOR_TOKEN" OFFICE_API_URL="http://127.0.0.1:8000"

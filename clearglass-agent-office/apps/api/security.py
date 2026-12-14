@@ -44,7 +44,7 @@ class Settings:
 
     @property
     def open_mode(self) -> bool:
-        return self.env != "production" and not self.operator_token
+        return self.env in ("development", "test") and not self.operator_token
 
     @classmethod
     def from_env(cls, operator_id: str) -> Settings:
@@ -59,19 +59,21 @@ class Settings:
         )
 
     def validate(self) -> None:
-        if self.env not in ("development", "production", "test"):
-            raise RuntimeError(f"OFFICE_ENV must be development, production, or test (got {self.env!r})")
-        if self.env == "production":
+        if self.env not in ("development", "local", "production", "test"):
+            raise RuntimeError(f"OFFICE_ENV must be development, local, production, or test (got {self.env!r})")
+        if self.env in ("local", "production"):
             if not self.operator_token:
-                raise RuntimeError("OFFICE_ENV=production requires OFFICE_OPERATOR_TOKEN; refusing to start")
+                raise RuntimeError(f"OFFICE_ENV={self.env} requires OFFICE_OPERATOR_TOKEN; refusing to start")
             for name, tok in (
                 ("OFFICE_OPERATOR_TOKEN", self.operator_token),
                 ("OFFICE_VIEWER_TOKEN", self.viewer_token),
             ):
                 if tok is not None and len(tok) < MIN_TOKEN_CHARS:
                     raise RuntimeError(f"{name} must be at least {MIN_TOKEN_CHARS} characters")
+            if self.viewer_token == self.operator_token:
+                raise RuntimeError("operator and viewer tokens must differ")
             if "*" in self.cors_origins:
-                raise RuntimeError("wildcard CORS origins are not allowed in production")
+                raise RuntimeError("wildcard CORS origins are not allowed in authenticated mode")
 
 
 def _bearer(request: Request) -> str | None:

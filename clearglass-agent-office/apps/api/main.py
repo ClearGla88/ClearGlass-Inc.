@@ -325,6 +325,8 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
     settings = settings or Settings.from_env(office.company().operator["id"])
     settings.validate()
     require_nonproduction(settings.env)
+    if settings.env == "local" and not isinstance(office.provider, OfflineProvider):
+        raise RuntimeError("Local mode requires the offline provider")
     auto_start = os.environ.get("OFFICE_AUTO_START") == "1"
     if auto_start and (not settings.operator_token or not isinstance(office.provider, OfflineProvider)):
         raise RuntimeError("Automatic startup requires operator authentication and the offline template provider")
