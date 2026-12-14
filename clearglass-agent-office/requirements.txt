@@ -5,3 +5,5 @@
 # collection under CI's -W error::DeprecationWarning.
 fastapi==0.167.0
 uvicorn==0.56.0
+psycopg[binary]==3.3.10
+PyJWT[crypto]==2.15.1

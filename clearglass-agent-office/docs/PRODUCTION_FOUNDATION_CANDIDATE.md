@@ -1,0 +1,40 @@
+# Production foundation — draft, not accepted
+
+This additive branch provides a candidate PostgreSQL document store and durable,
+leased internal-job queue, issuer-pinned signed access-token verification, and
+a fail-closed legacy API startup guard. It is not a complete migration of Office.
+
+## Boundaries
+
+- Apply the separate hardening SQL only to a disposable PostgreSQL instance.
+  Use a non-owner, non-superuser, non-BYPASSRLS runtime role with only schema
+  USAGE and table SELECT/INSERT/UPDATE. The application trusts only the server's
+  identity mapping and scopes transactions with RLS plus explicit predicates.
+  RLS here is defense in depth; arbitrary SQL access by a compromised runtime
+  role is out of scope and requires stronger per-tenant DB roles/databases.
+- Configure a trusted HTTPS issuer, API audience, pinned RSA public keys by kid,
+  tenant/environment claims, subject mapping and operator MFA assurance value.
+  This is access-token validation, not an OIDC login flow or automatic JWKS
+  rotation. No identity provider has been provisioned.
+- Candidate queue is staging-only, accepts only two internal draft/briefing job
+  kinds, rejects altered duplicate IDs and fences completion. An expired
+  lease fails rather than silently replaying. No external connector or worker
+  dispatch is wired. The existing Office policy and audit gates must be
+  integrated before any real job execution.
+- Existing SQLite approval and audit data remains untouched. Full normalized
+  PostgreSQL store and ledger adapters, migration parity, emergency-stop
+  integration, durable dispatcher, operator session flow, tenant-role grants,
+  audit anchoring, production recovery drill and independent testing remain open.
+- Legacy API production startup is blocked intentionally. The existing local
+  compose example sets OFFICE_ENV=production; do not merge this branch until
+  its local-only mode and operational migration plan are reviewed. No deploy.
+- Rollback: discard the draft branch; no data migration is run automatically.
+  If the candidate schema was applied to a disposable DB, discard that DB
+  rather than touching the legacy database. No production data should be used.
+
+## Validation
+
+Existing Agent Office CI includes a disposable PostgreSQL 16 service. The
+candidate tests exercise signed access-token rejection, tenant-scoped reads,
+viewer restrictions, idempotent queue insertion and lease fencing. A green CI
+run is test evidence only, not production acceptance or deployment approval.
