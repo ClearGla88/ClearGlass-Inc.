@@ -73,39 +73,50 @@ def pg_connect():
         pytest.skip("OFFICE_TEST_PG_URL not set")
     suffix = uuid4().hex
     database = "candidate_" + suffix
-    role = "candidate_role_" + suffix
+    roles = {"clearglass": "candidate_a_" + suffix, "other": "candidate_b_" + suffix}
     admin = psycopg.connect(url, autocommit=True)
     admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database)))
-    admin.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
+    for role in roles.values():
+        admin.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(sql.Identifier(role)))
     dsn = url.rsplit("/", 1)[0] + "/" + database
     try:
         with psycopg.connect(dsn) as conn:
             migration = Path(__file__).resolve().parents[1] / "infra/db/hardening/001_runtime.sql"
             conn.execute(migration.read_text(encoding="utf-8"))
-            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA cg_runtime TO {}").format(sql.Identifier(role)))
-            conn.execute(
-                sql.SQL("GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA cg_runtime TO {}").format(
-                    sql.Identifier(role)
+            for tenant, role in roles.items():
+                conn.execute(
+                    "INSERT INTO cg_runtime.role_bindings (db_role, tenant, environment) VALUES (%s, %s, 'staging')",
+                    (role, tenant),
                 )
-            )
+                conn.execute(sql.SQL("GRANT USAGE ON SCHEMA cg_runtime TO {}").format(sql.Identifier(role)))
+                conn.execute(sql.SQL("GRANT SELECT ON cg_runtime.role_bindings TO {}").format(sql.Identifier(role)))
+                conn.execute(
+                    sql.SQL("GRANT SELECT, INSERT, UPDATE ON cg_runtime.records, cg_runtime.jobs TO {}").format(
+                        sql.Identifier(role)
+                    )
+                )
 
-        def connect():
-            conn = psycopg.connect(dsn)
-            conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
-            conn.commit()
-            return conn
+        def connect_for(tenant):
+            def connect():
+                conn = psycopg.connect(dsn)
+                conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(roles[tenant])))
+                conn.commit()
+                return conn
 
-        yield connect
+            return connect
+
+        yield connect_for
     finally:
         admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(database)))
-        admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+        for role in roles.values():
+            admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
         admin.close()
 
 
 def test_scoped_records_and_durable_leases(pg_connect):
-    a = PostgresCandidate(pg_connect, Identity("a", "clearglass", "staging", "operator"))
-    b = PostgresCandidate(pg_connect, Identity("b", "other", "staging", "operator"))
-    viewer = PostgresCandidate(pg_connect, Identity("v", "clearglass", "staging", "viewer"))
+    a = PostgresCandidate(pg_connect("clearglass"), Identity("a", "clearglass", "staging", "operator"))
+    b = PostgresCandidate(pg_connect("other"), Identity("b", "other", "staging", "operator"))
+    viewer = PostgresCandidate(pg_connect("clearglass"), Identity("v", "clearglass", "staging", "viewer"))
     a.put("draft", "same", {"tenant": "a"})
     assert b.get("draft", "same") is None
     b.put("draft", "same", {"tenant": "b"})
@@ -115,7 +126,7 @@ def test_scoped_records_and_durable_leases(pg_connect):
     with pytest.raises(BoundaryError):
         a.enqueue(uuid4(), "payments.send", {})
     with pytest.raises(BoundaryError):
-        PostgresCandidate(pg_connect, Identity("a", "clearglass", "production", "operator"))
+        PostgresCandidate(pg_connect("clearglass"), Identity("a", "clearglass", "production", "operator"))
     job = uuid4()
     assert a.enqueue(job, "content.draft", {"text": "draft"})
     assert not a.enqueue(job, "content.draft", {"text": "draft"})
@@ -140,3 +151,20 @@ def test_api_production_startup_refused(monkeypatch):
     monkeypatch.setenv("OFFICE_ENV", "production")
     with pytest.raises(RuntimeError, match="Production release blocked"):
         create_app()
+
+
+def test_db_role_cannot_impersonate_another_tenant(pg_connect):
+    a = PostgresCandidate(pg_connect("clearglass"), Identity("a", "clearglass", "staging", "operator"))
+    a.put("draft", "private", {"text": "fixture"})
+    wrong_role = PostgresCandidate(pg_connect("other"), Identity("a", "clearglass", "staging", "operator"))
+    with pytest.raises(BoundaryError, match="database role does not match"):
+        wrong_role.get("draft", "private")
+    with pg_connect("other")() as conn:
+        conn.execute("SELECT set_config('cg.tenant', 'clearglass', true)")
+        conn.execute("SELECT set_config('cg.environment', 'staging', true)")
+        assert conn.execute("SELECT data FROM cg_runtime.records").fetchall() == []
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(
+                "INSERT INTO cg_runtime.records (tenant, environment, kind, record_id, data) "
+                "VALUES ('clearglass', 'staging', 'draft', 'forged', '{}')"
+            )

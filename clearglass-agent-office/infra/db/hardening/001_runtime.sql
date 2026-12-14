@@ -1,6 +1,13 @@
 -- Additive candidate schema; intentionally separate from legacy migrations.
 -- Apply using a migration owner; grant runtime role only schema USAGE and table SELECT/INSERT/UPDATE.
 CREATE SCHEMA cg_runtime;
+-- Provision each application login with one immutable tenant/environment binding.
+-- The runtime must not own or have write privileges on this table.
+CREATE TABLE cg_runtime.role_bindings (
+    db_role name PRIMARY KEY,
+    tenant text NOT NULL,
+    environment text NOT NULL CHECK (environment IN ('staging', 'production'))
+);
 CREATE TABLE cg_runtime.records (
     tenant text NOT NULL,
     environment text NOT NULL CHECK (environment IN ('staging', 'production')),
@@ -31,11 +38,35 @@ ALTER TABLE cg_runtime.jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE cg_runtime.jobs FORCE ROW LEVEL SECURITY;
 CREATE POLICY records_boundary ON cg_runtime.records
     USING (tenant = current_setting('cg.tenant', true)
-        AND environment = current_setting('cg.environment', true))
+        AND environment = current_setting('cg.environment', true)
+        AND EXISTS (
+            SELECT 1 FROM cg_runtime.role_bindings AS binding
+            WHERE binding.db_role = current_user
+                AND binding.tenant = records.tenant
+                AND binding.environment = records.environment
+        ))
     WITH CHECK (tenant = current_setting('cg.tenant', true)
-        AND environment = current_setting('cg.environment', true));
+        AND environment = current_setting('cg.environment', true)
+        AND EXISTS (
+            SELECT 1 FROM cg_runtime.role_bindings AS binding
+            WHERE binding.db_role = current_user
+                AND binding.tenant = records.tenant
+                AND binding.environment = records.environment
+        ));
 CREATE POLICY jobs_boundary ON cg_runtime.jobs
     USING (tenant = current_setting('cg.tenant', true)
-        AND environment = current_setting('cg.environment', true))
+        AND environment = current_setting('cg.environment', true)
+        AND EXISTS (
+            SELECT 1 FROM cg_runtime.role_bindings AS binding
+            WHERE binding.db_role = current_user
+                AND binding.tenant = jobs.tenant
+                AND binding.environment = jobs.environment
+        ))
     WITH CHECK (tenant = current_setting('cg.tenant', true)
-        AND environment = current_setting('cg.environment', true));
+        AND environment = current_setting('cg.environment', true)
+        AND EXISTS (
+            SELECT 1 FROM cg_runtime.role_bindings AS binding
+            WHERE binding.db_role = current_user
+                AND binding.tenant = jobs.tenant
+                AND binding.environment = jobs.environment
+        ));

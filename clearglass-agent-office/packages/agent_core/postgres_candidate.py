@@ -45,6 +45,17 @@ class PostgresCandidate:
                 ).fetchone()
                 if not row or not row[0] or row[1]:
                     raise BoundaryError("runtime requires enforced RLS and non-owner role")
+            binding = conn.execute(
+                "SELECT tenant, environment FROM cg_runtime.role_bindings WHERE db_role = current_user"
+            ).fetchone()
+            if binding != (self.identity.tenant, self.identity.environment):
+                raise BoundaryError("database role does not match identity boundary")
+            writable = conn.execute(
+                "SELECT has_table_privilege(current_user, 'cg_runtime.role_bindings', "
+                "'INSERT, UPDATE, DELETE, TRUNCATE')"
+            ).fetchone()
+            if not writable or writable[0]:
+                raise BoundaryError("runtime cannot modify role bindings")
             conn.execute("SELECT set_config('cg.tenant', %s, true)", (self.identity.tenant,))
             conn.execute("SELECT set_config('cg.environment', %s, true)", (self.identity.environment,))
             yield conn

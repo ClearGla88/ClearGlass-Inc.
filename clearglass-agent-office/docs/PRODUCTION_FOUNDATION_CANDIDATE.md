@@ -8,10 +8,14 @@ a fail-closed legacy API startup guard. It is not a complete migration of Office
 
 - Apply the separate hardening SQL only to a disposable PostgreSQL instance.
   Use a non-owner, non-superuser, non-BYPASSRLS runtime role with only schema
-  USAGE and table SELECT/INSERT/UPDATE. The application trusts only the server's
-  identity mapping and scopes transactions with RLS plus explicit predicates.
-  RLS here is defense in depth; arbitrary SQL access by a compromised runtime
-  role is out of scope and requires stronger per-tenant DB roles/databases.
+  USAGE, SELECT on role_bindings, and SELECT/INSERT/UPDATE on records and jobs.
+  Assign one dedicated database login role per tenant/environment, with no
+  membership in other runtime or privileged roles. The migration owner inserts
+  role_bindings; the runtime must never be able to modify that table.
+  The application checks the database role binding against the verified
+  identity and RLS independently checks both the role and session scope.
+  Changing session tenant settings alone cannot cross tenants. Database
+  owner/superuser compromise and unauthorized role grants remain out of scope.
 - Configure a trusted HTTPS issuer, API audience, pinned RSA public keys by kid,
   tenant/environment claims, subject mapping and operator MFA assurance value.
   This is access-token validation, not an OIDC login flow or automatic JWKS
