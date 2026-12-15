@@ -6,44 +6,44 @@
 # the organisation owner's approval.
 
 # ── Default: everything requires the org owner ──────────────────────────────
-*                               @ClearGlassInc
+*                               @ClearGla88
 
 # ── Legal & IP documents ────────────────────────────────────────────────────
-/legal/                         @ClearGlassInc
-/LICENSE                        @ClearGlassInc
-/NOTICE                         @ClearGlassInc
-/SECURITY.md                    @ClearGlassInc
-/CONTRIBUTING.md                @ClearGlassInc
-/TRADEMARKS.md                  @ClearGlassInc
-/docs/IP-POLICY.md              @ClearGlassInc
-/docs/PROVENANCE.md             @ClearGlassInc
+/legal/                         @ClearGla88
+/LICENSE                        @ClearGla88
+/NOTICE                         @ClearGla88
+/SECURITY.md                    @ClearGla88
+/CONTRIBUTING.md                @ClearGla88
+/TRADEMARKS.md                  @ClearGla88
+/docs/IP-POLICY.md              @ClearGla88
+/docs/PROVENANCE.md             @ClearGla88
 
 # ── System prompts & AI agent configuration (trade secrets) ─────────────────
-/prompts/                       @ClearGlassInc
-/agents/                        @ClearGlassInc
+/prompts/                       @ClearGla88
+/agents/                        @ClearGla88
 
 # ── ARTEMIS system: agents, bots, workflow, generated provenance ────────────
-/agents/artemis_command_system/ @ClearGlassInc
-/agents/artemis_ip_guardian/    @ClearGlassInc
-/operations/artemis/            @ClearGlassInc
+/agents/artemis_command_system/ @ClearGla88
+/agents/artemis_ip_guardian/    @ClearGla88
+/operations/artemis/            @ClearGla88
 
 # ── Artemis blueprint design documents ──────────────────────────────────────
-/docs/                          @ClearGlassInc
-/*.md                           @ClearGlassInc
+/docs/                          @ClearGla88
+/*.md                           @ClearGla88
 
 # ── GitHub Actions workflows (supply-chain attack surface) ───────────────────
-/.github/workflows/             @ClearGlassInc
-/.github/CODEOWNERS             @ClearGlassInc
+/.github/workflows/             @ClearGla88
+/.github/CODEOWNERS             @ClearGla88
 
 # ── Python source: bots and automation scripts ───────────────────────────────
-/bots/                          @ClearGlassInc
-/scripts/                       @ClearGlassInc
+/bots/                          @ClearGla88
+/scripts/                       @ClearGla88
 
 # ── Infrastructure as Code ───────────────────────────────────────────────────
-/infra/                         @ClearGlassInc
+/infra/                         @ClearGla88
 
 # ── Investor materials ───────────────────────────────────────────────────────
-/investors/                     @ClearGlassInc
+/investors/                     @ClearGla88
 
 # ── Downloadable tools ───────────────────────────────────────────────────────
-/downloads/                     @ClearGlassInc
+/downloads/                     @ClearGla88
