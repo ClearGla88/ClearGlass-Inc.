@@ -2,6 +2,24 @@
 //!
 //! The runtime uses the interoperable `age` file format with X25519 recipients.
 //! Ciphertexts are authenticated: corrupted or modified data fails decryption.
+#![forbid(unsafe_code)]
+// This code runs inside clearglass-secure, which aborts on panic in release
+// builds, so it follows the same rules as src/main.rs: outside tests, no
+// unwrap/expect, no indexing and no print macros.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
 
 use age::secrecy::ExposeSecret;
 use age::secrecy::zeroize::Zeroizing;
@@ -320,32 +338,30 @@ mod tests {
         remove_scratch(&path);
     }
 
-    /// A FIFO or device reports length 0, so the size check passes and only a
+    /// A pipe or device reports length 0, so the size check passes and only a
     /// bounded read stops it. Unbounded, `/dev/zero` would grow memory forever.
+    ///
+    /// The pipe comes from `pipe()` rather than `mkfifo`: a writer opening a
+    /// named FIFO waits in `open()` until a reader arrives, so a `read_key_line`
+    /// that refused without opening the path left the join below waiting
+    /// forever instead of failing the test.
     #[cfg(target_os = "linux")]
     #[test]
     fn key_reads_are_bounded_when_the_size_is_unknown() {
-        let dir = std::env::temp_dir().join(format!("clearglass-lib-fifo-{}", process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create scratch dir");
-        let fifo = dir.join("key.fifo");
-        let made = std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .expect("run mkfifo");
-        assert!(made.success(), "mkfifo failed");
+        use std::os::fd::AsRawFd;
 
-        // 20 KiB fits in the 64 KiB pipe buffer, so the writer never blocks.
-        let writer_path = fifo.clone();
-        let writer = std::thread::spawn(move || {
-            let mut pipe = OpenOptions::new()
-                .write(true)
-                .open(writer_path)
-                .expect("open fifo for writing");
-            let _ = pipe.write_all(&vec![b'A'; MAX_KEY_FILE_BYTES + 4096]);
+        let (reader, mut writer) = std::io::pipe().expect("pipe");
+        let path = PathBuf::from(format!("/dev/fd/{}", reader.as_raw_fd()));
+        // A pipe can hold less than the 20 KiB written (8 KiB once a user is
+        // over pipe-user-pages-soft), so the write runs on its own thread.
+        let feeder = std::thread::spawn(move || {
+            let _ = writer.write_all(&vec![b'A'; MAX_KEY_FILE_BYTES + 4096]);
         });
-        let result = read_key_line(&fifo);
-        writer.join().expect("writer thread");
+        let result = read_key_line(&path);
+        // With no read end left, a write still waiting on a full pipe fails with
+        // EPIPE, so the join returns even when read_key_line read nothing.
+        drop(reader);
+        feeder.join().expect("writer thread");
 
         match result {
             Ok(line) => panic!(
@@ -354,6 +370,27 @@ mod tests {
             ),
             Err(error) => assert!(error.to_string().contains("exceeds"), "unexpected: {error}"),
         }
-        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `--identity <(pass show key)` hands the CLI a `/dev/fd/N` pipe, which
+    /// reports no size. The bounded read must still accept a key sent that way.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_key_through_a_pipe_still_reads() {
+        use std::os::fd::AsRawFd;
+
+        let (identity, _) = generate_identity_pair();
+        let content = format!("# comment\n{identity}\n");
+        // Nothing reads the pipe until the write returns, so the content must
+        // fit in the smallest pipe Linux creates: one page, at least 4 KiB.
+        assert!(content.len() < 4096, "fixture too large for a pipe");
+        let (reader, mut writer) = std::io::pipe().expect("pipe");
+        writer.write_all(content.as_bytes()).expect("write to pipe");
+        drop(writer);
+
+        let path = PathBuf::from(format!("/dev/fd/{}", reader.as_raw_fd()));
+        let key = read_key_line(&path).expect("read key from a pipe");
+        assert!(key == identity, "the key read from the pipe differs");
+        drop(reader);
     }
 }
