@@ -360,6 +360,60 @@ def test_cancel_cancels_pending_approvals(office, operator):
     assert office.desk.get(approval.id).status == "cancelled"
 
 
+def test_cancel_releases_the_agents_holding_its_tasks(office, operator):
+    """A cancelled mission must not leave its agents waiting on, or failed by, work that no longer exists."""
+    held = office.create_mission(
+        {
+            **mission(
+                [
+                    {
+                        "key": "pub",
+                        "title": "publish",
+                        "assignee": "growth.social-media",
+                        "action": {"type": "content.publish", "params": {"text": "x", "channel": "linkedin"}},
+                    }
+                ]
+            ),
+            "department": "growth",
+            "owner": "growth.social-media",
+        },
+        created_by="operator.founder",
+    )
+    office.run_mission(held.id)
+    failed = office.create_mission(
+        {
+            **mission(
+                [
+                    {
+                        "key": "rec",
+                        "title": "reconcile",
+                        "assignee": "revenue.delivery",
+                        "max_attempts": 1,
+                        "action": {"type": "payment.reconcile", "params": {}},
+                    }
+                ]
+            ),
+            "department": "revenue",
+            "owner": "revenue.director",
+        },
+        created_by="operator.founder",
+    )
+    office.run_mission(failed.id)
+    assert office.agent("growth.social-media").status == "waiting_for_approval"
+    assert office.agent("revenue.delivery").status == "failed"
+
+    office.set_mission_lifecycle(failed.id, "cancel", operator, "Reconciliation moved to the next cycle.")
+    finance = office.agent("revenue.delivery")
+    assert (finance.status, finance.current_task_id) == ("idle", None)
+    assert office.agent("growth.social-media").status == "waiting_for_approval"  # another mission's agent is untouched
+
+    office.set_mission_lifecycle(held.id, "cancel", operator, "Campaign withdrawn by the client.")
+    social = office.agent("growth.social-media")
+    assert (social.status, social.current_task_id) == ("idle", None)
+    released = [e for e in office.audit.events(event_type="mission.cancel") if e["subject"] == held.id]
+    assert released and released[0]["payload"]["agents_released"] == ["growth.social-media"]
+
+
 def test_paused_mission_approval_cannot_be_decided(office, operator):
     m = office.create_mission(
         {

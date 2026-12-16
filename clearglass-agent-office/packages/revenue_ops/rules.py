@@ -565,7 +565,9 @@ def classify_payment_record(record: dict[str, Any]) -> tuple[str, str]:
         "invoice": PAYPAL_INVOICE_PAYMENT_STATUS,
         "transaction": PAYPAL_TRANSACTION_STATUS,
         "dispute": PAYPAL_DISPUTE_STATUS,
-    }[rtype]
+    }.get(rtype)
+    if table is None:
+        raise RuleError(f"unknown payment record type {rtype!r}")
     if rtype == "invoice" and status in PAYPAL_INVOICE_OPEN_STATUS:
         raise RuleError(f"invoice status {status} is not a payment; use the invoice's verification step instead")
     if status not in table:

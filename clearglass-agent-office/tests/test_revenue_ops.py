@@ -839,3 +839,43 @@ def test_a_reply_recorded_in_the_same_second_as_the_send_lifts_the_gap():
     execute(office, until_request(office, opp.id), "msg-out")
     office.revenue.record_event(OP, opp.id, "reply_received", "msg-reply", office.clock.iso())
     assert until_request(office, opp.id, "proposal_email").kind == "proposal_email"
+
+
+@pytest.mark.parametrize(
+    ("action", "params", "missing"),
+    [
+        ("payment.reconcile", {}, "record"),
+        ("payment.reconcile", {"opportunity_id": "opp_1", "currency": "CAD"}, "expected_total_cents"),
+        ("fulfillment.handoff", {"authorization_ref": "AUTH-0001"}, "requirements"),
+        ("leads.qualify", {"opportunity_id": "opp_1"}, "facts"),
+        ("crm.update_opportunity", {"change": "match_offer"}, "offer_digest"),
+    ],
+)
+def test_revenue_handlers_name_missing_parameters(action, params, missing):
+    from revenue_ops.skills import REVENUE_HANDLERS
+
+    office = make_office()
+    with pytest.raises(ValueError, match=f"missing .*{missing}"):
+        REVENUE_HANDLERS[action]({"office": office, "params": params})
+
+
+def test_reconcile_validates_the_payment_record_like_the_desk():
+    from revenue_ops.skills import REVENUE_HANDLERS
+
+    office = make_office()
+    params = {
+        "opportunity_id": "opp_1",
+        "record": {"record_type": "refund", "status": "COMPLETED"},
+        "currency": "CAD",
+        "invoice_ref": "INV2-AAAA-BBBB",
+        "expected_total_cents": TOTAL,
+        "received_so_far_cents": 0,
+        "own_payer_emails": [],
+    }
+    with pytest.raises(rules.RuleError, match="payment record: .*record_type must be one of"):
+        REVENUE_HANDLERS["payment.reconcile"]({"office": office, "params": params})
+
+
+def test_unknown_payment_record_type_is_a_rule_error():
+    with pytest.raises(rules.RuleError, match="record type 'refund'"):
+        rules.classify_payment_record({"record_type": "refund", "status": "COMPLETED"})

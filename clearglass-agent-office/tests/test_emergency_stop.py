@@ -63,3 +63,21 @@ def test_release_restores_agents(ran, operator):
     assert not state["halted"]
     assert all(a.status == "idle" for a in office.agents())
     assert office.audit.events(event_type="emergency.released")
+
+
+def test_release_keeps_agents_the_operator_paused_before_the_stop(office, operator):
+    office.set_agent_lifecycle("revenue.delivery", "pause", operator, "Holding invoices until the audit closes.")
+    office.emergency_stop(operator, REASON)
+    office.release_emergency_stop(operator, "Drill complete; no findings.")
+    assert office.agent("revenue.delivery").status == "paused"
+    assert office.agent("revenue.pricing-analyst").status == "idle"
+    assert "revenue.delivery" not in office.halt_state()["previous"]["agents_paused"]
+
+
+def test_release_of_a_stop_recorded_without_its_paused_list_resumes_every_paused_agent(office, operator):
+    office.emergency_stop(operator, REASON)
+    state = office.store.get_state("emergency_stop")
+    state.pop("agents_paused", None)  # a stop engaged before the list was recorded
+    office.store.set_state("emergency_stop", state)
+    office.release_emergency_stop(operator, "Drill complete; no findings.")
+    assert all(a.status == "idle" for a in office.agents())

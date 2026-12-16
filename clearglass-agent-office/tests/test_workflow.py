@@ -102,3 +102,47 @@ def test_handoffs_are_posted_between_agents(ran):
     pairs = {(m.sender, m.recipient) for m in handoffs}
     assert ("eng.software-architect", "eng.backend") in pairs
     assert ("growth.content-writer", "growth.social-media") in pairs
+
+
+def _finance_mission(action, max_attempts, assignee="revenue.delivery"):
+    task = {"key": "f", "title": "finance", "assignee": assignee, "max_attempts": max_attempts, "action": action}
+    return mission([task], department="revenue", owner="revenue.director")
+
+
+def test_finance_desk_input_error_fails_with_a_clear_reason(office):
+    m = office.create_mission(
+        _finance_mission({"type": "payment.reconcile", "params": {}}, 1), created_by="operator.founder"
+    )
+    office.run_mission(m.id)
+    t = office.store.list(Task)[0]
+    assert t.status == "failed"
+    assert "KeyError" not in t.error and "missing" in t.error and "record" in t.error
+    assert office.agent("revenue.delivery").status == "failed"
+
+
+def test_finance_desk_agent_recovers_from_a_transient_fault(office):
+    from agent_core.skills import HANDLERS
+
+    calls = []
+
+    def flaky(ctx):
+        calls.append(ctx["task_id"])
+        if len(calls) == 1:
+            raise TimeoutError("induced fault")
+        return HANDLERS["analysis.run"](ctx)
+
+    office.tools.register("analysis.run", flaky)
+    m = office.create_mission(
+        _finance_mission(
+            {"type": "analysis.run", "params": {"question": "unit economics"}}, 3, "revenue.pricing-analyst"
+        ),
+        created_by="operator.founder",
+    )
+    office.run_mission(m.id)
+    t = office.store.list(Task)[0]
+    agent = office.agent("revenue.pricing-analyst")
+    assert (t.status, t.attempts, len(calls)) == ("completed", 2, 2)
+    assert agent.status == "completed" and agent.metrics.get("tasks_failed", 0) == 0
+    assert office.audit.events(event_type="action.failed")
+    assert office.store.get(Mission, m.id).status == "completed"
+    assert office.audit.verify().ok
