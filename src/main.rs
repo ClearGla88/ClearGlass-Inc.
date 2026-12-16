@@ -18,6 +18,7 @@
     )
 )]
 
+use age::secrecy::zeroize::Zeroizing;
 use clearglass_agent_crypto::{
     SecureResult, decrypt_bytes, encrypt_bytes, generate_identity_pair, read_key_line,
     read_limited, write_new_file,
@@ -154,8 +155,14 @@ fn keygen(args: &[String]) -> SecureResult<()> {
     }
 
     let (identity, recipient) = generate_identity_pair();
+    let identity = Zeroizing::new(identity);
+    // Sized up front, so the copy that carries the newline never reallocates and
+    // leaves an unwiped copy of the secret behind.
+    let mut identity_line = Zeroizing::new(String::with_capacity(identity.len() + 1));
+    identity_line.push_str(&identity);
+    identity_line.push('\n');
     write_new_file(&recipient_path, format!("{recipient}\n").as_bytes(), false)?;
-    if let Err(error) = write_new_file(&identity_path, format!("{identity}\n").as_bytes(), true) {
+    if let Err(error) = write_new_file(&identity_path, identity_line.as_bytes(), true) {
         let _ = fs::remove_file(&recipient_path);
         return Err(error);
     }
@@ -174,16 +181,16 @@ fn keygen(args: &[String]) -> SecureResult<()> {
 fn encrypt(args: &[String]) -> SecureResult<()> {
     let options = parse_options(args, &["recipient", "input", "output"])?;
     let recipient = read_key_line(Path::new(required(&options, "recipient")?))?;
-    let plaintext = read_source(required(&options, "input")?)?;
+    let plaintext = Zeroizing::new(read_source(required(&options, "input")?)?);
     let ciphertext = encrypt_bytes(&recipient, &plaintext)?;
     write_destination(required(&options, "output")?, &ciphertext, false)
 }
 
 fn decrypt(args: &[String]) -> SecureResult<()> {
     let options = parse_options(args, &["identity", "input", "output"])?;
-    let identity = read_key_line(Path::new(required(&options, "identity")?))?;
+    let identity = Zeroizing::new(read_key_line(Path::new(required(&options, "identity")?))?);
     let ciphertext = read_source(required(&options, "input")?)?;
-    let plaintext = decrypt_bytes(&identity, &ciphertext)?;
+    let plaintext = Zeroizing::new(decrypt_bytes(&identity, &ciphertext)?);
     write_destination(required(&options, "output")?, &plaintext, true)
 }
 

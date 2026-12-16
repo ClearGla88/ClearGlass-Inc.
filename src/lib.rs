@@ -22,10 +22,11 @@
 )]
 
 use age::secrecy::ExposeSecret;
+use age::secrecy::zeroize::Zeroizing;
 use age::x25519;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process;
@@ -57,7 +58,8 @@ fn runtime_error(message: impl Into<String>) -> Box<dyn Error + Send + Sync> {
 
 /// Generates an X25519 age identity and its public recipient.
 ///
-/// The first returned string is secret and must never be committed.
+/// The first returned string is secret and must never be committed. Hold it in
+/// `age::secrecy::zeroize::Zeroizing` so it is wiped when dropped.
 ///
 /// age 0.13 deprecates classic X25519 in favour of its post-quantum
 /// `age::pq` keys. Moving to them changes every key and ciphertext format, so
@@ -100,14 +102,16 @@ pub fn decrypt_bytes(identity: &str, ciphertext: &[u8]) -> SecureResult<Vec<u8>>
     }
 
     let identity: x25519::Identity = identity.trim().parse()?;
-    let plaintext = age::decrypt(&identity, ciphertext)?;
+    // A refused plaintext is wiped as it drops; an accepted one moves out unwiped
+    // to the caller, which should hold it in `Zeroizing` too.
+    let mut plaintext = Zeroizing::new(age::decrypt(&identity, ciphertext)?);
     if plaintext.len() > MAX_ARTIFACT_BYTES {
         return Err(runtime_error(format!(
             "decrypted artifact exceeds {}-byte limit",
             MAX_ARTIFACT_BYTES
         )));
     }
-    Ok(plaintext)
+    Ok(std::mem::take(&mut *plaintext))
 }
 
 /// Reads at most [`MAX_CIPHERTEXT_BYTES`] from a stream.
@@ -126,29 +130,33 @@ pub fn read_limited<R: Read>(reader: R) -> SecureResult<Vec<u8>> {
 
 /// Reads the first non-empty, non-comment key line from a small UTF-8 file.
 ///
-/// The size limit applies to the bytes read, not to the size the file reports:
-/// a pipe (`--identity <(...)`) or a device reports none.
+/// The returned line can be a secret key: hold it in `Zeroizing`.
 pub fn read_key_line(path: &Path) -> SecureResult<String> {
-    let mut data = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_KEY_FILE_BYTES as u64 + 1)
-        .read_to_end(&mut data)?;
-    if data.len() > MAX_KEY_FILE_BYTES {
-        return Err(runtime_error(format!(
+    let too_large = || {
+        runtime_error(format!(
             "key file {} exceeds {}-byte limit",
             path.display(),
             MAX_KEY_FILE_BYTES
-        )));
+        ))
+    };
+    if fs::metadata(path)?.len() > MAX_KEY_FILE_BYTES as u64 {
+        return Err(too_large());
     }
 
-    let content = String::from_utf8(data).map_err(|_| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        )
-    })?;
-    content
-        .lines()
+    // The whole file may hold a secret key, so it lives in a buffer that is wiped
+    // on drop. The read is bounded because a FIFO or device reports length 0 and
+    // may never end, and the buffer is sized up front so it never reallocates and
+    // leaves an unwiped copy behind.
+    let mut content = Zeroizing::new(Vec::with_capacity(MAX_KEY_FILE_BYTES + 1));
+    File::open(path)?
+        .take(MAX_KEY_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut content)?;
+    if content.len() > MAX_KEY_FILE_BYTES {
+        return Err(too_large());
+    }
+    let text = std::str::from_utf8(&content)
+        .map_err(|_| runtime_error(format!("key file {} is not valid UTF-8", path.display())))?;
+    text.lines()
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_owned)
@@ -292,49 +300,100 @@ mod tests {
         assert!(encrypt_bytes(P256_TAG_RECIPIENT, b"restricted").is_err());
     }
 
-    /// Puts `content` in a pipe and returns its `/dev/fd/N` path, which is what
-    /// `--identity <(...)` hands the CLI. Keep the reader alive while the path
-    /// is in use.
-    #[cfg(target_os = "linux")]
-    fn pipe_holding(content: &str) -> (PathBuf, std::io::PipeReader) {
-        use std::os::fd::AsRawFd;
-
-        let (reader, mut writer) = std::io::pipe().expect("pipe");
-        // Well under the 64 KiB pipe buffer, so the write does not block.
-        writer.write_all(content.as_bytes()).expect("write to pipe");
-        drop(writer);
-        (
-            PathBuf::from(format!("/dev/fd/{}", reader.as_raw_fd())),
-            reader,
-        )
+    fn scratch_file(name: &str, contents: &[u8]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("clearglass-lib-{name}-{}", process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create scratch dir");
+        let path = dir.join("key.txt");
+        fs::write(&path, contents).expect("write key file");
+        path
     }
 
-    /// A pipe reports no size, so the key-file limit has to be enforced on the
-    /// bytes actually read.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn key_file_limit_holds_for_a_pipe() {
-        let (identity, _) = generate_identity_pair();
-        let content = format!(
-            "{}{identity}\n",
-            "# padding\n".repeat(MAX_KEY_FILE_BYTES / 10 + 1)
-        );
-        let (path, _reader) = pipe_holding(&content);
-        match read_key_line(&path) {
-            Ok(_) => panic!(
-                "a {}-byte key file was accepted through a pipe",
-                content.len()
-            ),
-            Err(error) => assert!(error.to_string().contains("exceeds"), "{error}"),
+    fn remove_scratch(path: &Path) {
+        if let Some(dir) = path.parent() {
+            let _ = fs::remove_dir_all(dir);
         }
     }
 
+    #[test]
+    fn key_line_skips_comments_and_blank_lines() {
+        let path = scratch_file("comments", b"# created: now\n\n  age1example  \nsecond\n");
+        assert_eq!(read_key_line(&path).expect("key line"), "age1example");
+        let empty = scratch_file("empty", b"# only a comment\n\n");
+        assert!(read_key_line(&empty).is_err());
+        remove_scratch(&path);
+        remove_scratch(&empty);
+    }
+
+    #[test]
+    fn a_key_file_that_is_not_utf8_is_refused_without_echoing_it() {
+        let path = scratch_file("binary", b"\xff\xfeAGE-SECRET-KEY-NOT-REAL\n");
+        let error = read_key_line(&path)
+            .expect_err("non-UTF-8 key file")
+            .to_string();
+        assert!(
+            !error.contains("AGE-SECRET-KEY"),
+            "error echoes key material: {error}"
+        );
+        remove_scratch(&path);
+    }
+
+    /// A FIFO or device reports length 0, so the size check passes and only a
+    /// bounded read stops it. Unbounded, `/dev/zero` would grow memory forever.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn key_reads_are_bounded_when_the_size_is_unknown() {
+        let dir = std::env::temp_dir().join(format!("clearglass-lib-fifo-{}", process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create scratch dir");
+        let fifo = dir.join("key.fifo");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("run mkfifo");
+        assert!(made.success(), "mkfifo failed");
+
+        // 20 KiB fits in the 64 KiB pipe buffer, so the writer never blocks.
+        let writer_path = fifo.clone();
+        let writer = std::thread::spawn(move || {
+            let mut pipe = OpenOptions::new()
+                .write(true)
+                .open(writer_path)
+                .expect("open fifo for writing");
+            let _ = pipe.write_all(&vec![b'A'; MAX_KEY_FILE_BYTES + 4096]);
+        });
+        let result = read_key_line(&fifo);
+        writer.join().expect("writer thread");
+
+        match result {
+            Ok(line) => panic!(
+                "an over-limit stream was accepted as a {}-byte key",
+                line.len()
+            ),
+            Err(error) => assert!(error.to_string().contains("exceeds"), "unexpected: {error}"),
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `--identity <(pass show key)` hands the CLI a `/dev/fd/N` pipe, which
+    /// reports no size. The bounded read must still accept a key sent that way.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_key_through_a_pipe_still_reads() {
+        use std::os::fd::AsRawFd;
+
         let (identity, _) = generate_identity_pair();
-        let (path, _reader) = pipe_holding(&format!("# comment\n{identity}\n"));
+        let content = format!("# comment\n{identity}\n");
+        // Nothing reads the pipe until the write returns, so the content must
+        // fit in the smallest pipe Linux creates: one page, at least 4 KiB.
+        assert!(content.len() < 4096, "fixture too large for a pipe");
+        let (reader, mut writer) = std::io::pipe().expect("pipe");
+        writer.write_all(content.as_bytes()).expect("write to pipe");
+        drop(writer);
+
+        let path = PathBuf::from(format!("/dev/fd/{}", reader.as_raw_fd()));
         let key = read_key_line(&path).expect("read key from a pipe");
         assert!(key == identity, "the key read from the pipe differs");
+        drop(reader);
     }
 }

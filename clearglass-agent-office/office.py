@@ -79,14 +79,20 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def write_offline_snapshot(snap: dict, out: Path) -> None:
+    """Write the console's offline snapshot. A file on disk is never live evidence (docs/TRUTH_REMEDIATION.md)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    body = json.dumps({**snap, "source": "snapshot"}, indent=1, sort_keys=True, default=str)
+    out.write_text(body + "\n", encoding="utf-8")
+
+
 def cmd_snapshot(args: argparse.Namespace) -> int:
     from apps.api.snapshot import build_snapshot
 
     office = open_office(args.db)
     snap = build_snapshot(office)
     out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(snap, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
+    write_offline_snapshot(snap, out)
     print(f"wrote {out} ({out.stat().st_size} bytes)")
     return 0
 
@@ -109,8 +115,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     )
     snap = build_snapshot(office)
     out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(snap, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
+    write_offline_snapshot(snap, out)
     print(
         f"demo: {len(result['agents_involved'])} agents, {result['departments_involved']}, "
         f"approvals pending {result['approvals_pending']}, audit ok={result['audit']['ok']}"
