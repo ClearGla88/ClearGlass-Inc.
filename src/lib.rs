@@ -107,9 +107,15 @@ pub fn read_limited<R: Read>(reader: R) -> SecureResult<Vec<u8>> {
 }
 
 /// Reads the first non-empty, non-comment key line from a small UTF-8 file.
+///
+/// The size limit applies to the bytes read, not to the size the file reports:
+/// a pipe (`--identity <(...)`) or a device reports none.
 pub fn read_key_line(path: &Path) -> SecureResult<String> {
-    let metadata = fs::metadata(path)?;
-    if metadata.len() > MAX_KEY_FILE_BYTES as u64 {
+    let mut data = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_KEY_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut data)?;
+    if data.len() > MAX_KEY_FILE_BYTES {
         return Err(runtime_error(format!(
             "key file {} exceeds {}-byte limit",
             path.display(),
@@ -117,7 +123,12 @@ pub fn read_key_line(path: &Path) -> SecureResult<String> {
         )));
     }
 
-    let content = fs::read_to_string(path)?;
+    let content = String::from_utf8(data).map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "stream did not contain valid UTF-8",
+        )
+    })?;
     content
         .lines()
         .map(str::trim)
@@ -261,5 +272,51 @@ mod tests {
         const P256_TAG_RECIPIENT: &str =
             "age1tag1qd43050juykyy3lchnnw2caygre8wqmasyk7kvaq7jsnj3wcnrpfvt5hxye";
         assert!(encrypt_bytes(P256_TAG_RECIPIENT, b"restricted").is_err());
+    }
+
+    /// Puts `content` in a pipe and returns its `/dev/fd/N` path, which is what
+    /// `--identity <(...)` hands the CLI. Keep the reader alive while the path
+    /// is in use.
+    #[cfg(target_os = "linux")]
+    fn pipe_holding(content: &str) -> (PathBuf, std::io::PipeReader) {
+        use std::os::fd::AsRawFd;
+
+        let (reader, mut writer) = std::io::pipe().expect("pipe");
+        // Well under the 64 KiB pipe buffer, so the write does not block.
+        writer.write_all(content.as_bytes()).expect("write to pipe");
+        drop(writer);
+        (
+            PathBuf::from(format!("/dev/fd/{}", reader.as_raw_fd())),
+            reader,
+        )
+    }
+
+    /// A pipe reports no size, so the key-file limit has to be enforced on the
+    /// bytes actually read.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn key_file_limit_holds_for_a_pipe() {
+        let (identity, _) = generate_identity_pair();
+        let content = format!(
+            "{}{identity}\n",
+            "# padding\n".repeat(MAX_KEY_FILE_BYTES / 10 + 1)
+        );
+        let (path, _reader) = pipe_holding(&content);
+        match read_key_line(&path) {
+            Ok(_) => panic!(
+                "a {}-byte key file was accepted through a pipe",
+                content.len()
+            ),
+            Err(error) => assert!(error.to_string().contains("exceeds"), "{error}"),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_key_through_a_pipe_still_reads() {
+        let (identity, _) = generate_identity_pair();
+        let (path, _reader) = pipe_holding(&format!("# comment\n{identity}\n"));
+        let key = read_key_line(&path).expect("read key from a pipe");
+        assert!(key == identity, "the key read from the pipe differs");
     }
 }
