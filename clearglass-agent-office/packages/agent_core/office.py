@@ -661,13 +661,22 @@ class Office:
         mission.updated_at = now
         self.store.put(mission, now)
         cancelled_approvals: list[str] = []
+        agents_released: list[str] = []
         if action == "cancel":
-            for task in self.store.list(Task, lambda t: t.mission_id == mission_id):
+            mission_tasks = self.store.list(Task, lambda t: t.mission_id == mission_id)
+            for task in mission_tasks:
                 if task.status in ("pending", "blocked", "waiting_approval"):
                     task.status = "cancelled"
                     task.error = f"mission cancelled: {reason}"
                     task.completed_at = now
                     self.save_task(task)
+            # An agent held, blocked or failed by this mission's work is not waiting on anything any more.
+            # A working agent is left alone: its task settles the status when it finishes.
+            task_ids = {t.id for t in mission_tasks}
+            for agent in self.agents():
+                if agent.current_task_id in task_ids and agent.status in ("waiting_for_approval", "blocked", "failed"):
+                    self.set_agent_status(agent.id, "idle")
+                    agents_released.append(agent.id)
             for approval in self.desk.list():
                 if approval.mission_id == mission_id and approval.status in ("pending", "approved"):
                     self.store.append_decision(
@@ -689,7 +698,7 @@ class Office:
             "human",
             f"mission.{action}",
             mission_id,
-            {"reason": reason, "approvals_cancelled": cancelled_approvals},
+            {"reason": reason, "approvals_cancelled": cancelled_approvals, "agents_released": agents_released},
             "medium",
         )
         return mission

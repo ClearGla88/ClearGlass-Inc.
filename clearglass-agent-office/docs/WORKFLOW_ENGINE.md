@@ -54,7 +54,9 @@ The operator can pause, resume, or cancel a mission with a reason of 12 or more 
 cancel from either. The run loop stops at a mission that is not active, and the gate refuses any request that names
 one (step 1). An approval for a paused mission cannot be decided either: the decision is refused, the approval stays
 pending, and it can be decided after the mission resumes. Cancel also cancels the mission's pending, blocked, and
-held tasks and its pending or approved approvals.
+held tasks and its pending or approved approvals, and returns to `idle` any agent that was held, blocked, or failed
+by one of the mission's tasks (the audit event lists them as `agents_released`). A working agent is left alone; its
+task settles the agent's status when it finishes.
 
 A mission created with `mode: simulation` runs the same graph, but the gate refuses any external action and any
 action that targets production (step 4).
