@@ -102,3 +102,19 @@ def test_handoffs_are_posted_between_agents(ran):
     pairs = {(m.sender, m.recipient) for m in handoffs}
     assert ("eng.software-architect", "eng.backend") in pairs
     assert ("growth.content-writer", "growth.social-media") in pairs
+
+
+def _finance_mission(action, max_attempts, assignee="revenue.delivery"):
+    task = {"key": "f", "title": "finance", "assignee": assignee, "max_attempts": max_attempts, "action": action}
+    return mission([task], department="revenue", owner="revenue.director")
+
+
+def test_finance_desk_input_error_fails_with_a_clear_reason(office):
+    m = office.create_mission(
+        _finance_mission({"type": "payment.reconcile", "params": {}}, 1), created_by="operator.founder"
+    )
+    office.run_mission(m.id)
+    t = office.store.list(Task)[0]
+    assert t.status == "failed"
+    assert "KeyError" not in t.error and "missing" in t.error and "record" in t.error
+    assert office.agent("revenue.delivery").status == "failed"

@@ -33,8 +33,29 @@ LEAD_REQUIRED = (
 )
 
 
+RECONCILE_REQUIRED = (
+    "opportunity_id",
+    "record",
+    "currency",
+    "invoice_ref",
+    "expected_total_cents",
+    "received_so_far_cents",
+    "own_payer_emails",
+)
+HANDOFF_REQUIRED = ("opportunity_id", "offer_sku", "offer_name", "organization", "requirements")
+QUALIFY_REQUIRED = ("opportunity_id", "record_version", "facts", "criteria", "threshold")
+MATCH_REQUIRED = ("opportunity_id", "offer_sku", "offer_digest")
+
+
 def _office(ctx: Ctx) -> Office:
     return ctx["office"]
+
+
+def _require(p: dict[str, Any], keys: tuple[str, ...], what: str) -> None:
+    """Name every missing parameter at once, instead of failing on the first bare KeyError."""
+    missing = [k for k in keys if k not in p]
+    if missing:
+        raise ValueError(f"{what} is missing {missing}")
 
 
 def crm_record_lead(ctx: Ctx) -> dict[str, Any]:
@@ -52,6 +73,7 @@ def crm_record_lead(ctx: Ctx) -> dict[str, Any]:
 
 def leads_qualify(ctx: Ctx) -> dict[str, Any]:
     p = ctx["params"]
+    _require(p, QUALIFY_REQUIRED, "lead qualification")
     icp = _office(ctx).company().ideal_customer_profile
     result = rules.qualify(p["facts"], p["criteria"], int(p["threshold"]), icp)
     return {
@@ -71,6 +93,7 @@ def crm_update_opportunity(ctx: Ctx) -> dict[str, Any]:
     p = ctx["params"]
     if p.get("change") != "match_offer":
         raise ValueError(f"unsupported opportunity change {p.get('change')!r}")
+    _require(p, MATCH_REQUIRED, "offer match")
     offer = _office(ctx).revenue.offer_state(str(p.get("offer_sku")))
     if offer["status"] != "approved" or offer["approved_digest"] != p.get("offer_digest"):
         raise PermissionError("the offer is not approved with this exact content")
@@ -95,7 +118,8 @@ def outreach_compose(ctx: Ctx) -> dict[str, Any]:
 
 def payment_reconcile(ctx: Ctx) -> dict[str, Any]:
     p = ctx["params"]
-    record = p["record"]
+    _require(p, RECONCILE_REQUIRED, "payment reconciliation")
+    record = rules.validate_fields(p["record"], rules.PAYMENT_RECORD_SCHEMA, "payment record")
     kind, verification = rules.classify_payment_record(record)
     problems: list[str] = []
     if record["currency"] != p["currency"]:
@@ -133,6 +157,7 @@ def fulfillment_handoff(ctx: Ctx) -> dict[str, Any]:
     p = ctx["params"]
     if not p.get("authorization_ref"):
         raise ValueError("an authorization reference is required before any assessment work")
+    _require(p, HANDOFF_REQUIRED, "delivery handoff")
     checklist = [
         *p["requirements"],
         f"Authorization on record: {p['authorization_ref']}",
