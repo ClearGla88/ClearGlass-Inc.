@@ -2,6 +2,24 @@
 //!
 //! The runtime uses the interoperable `age` file format with X25519 recipients.
 //! Ciphertexts are authenticated: corrupted or modified data fails decryption.
+#![forbid(unsafe_code)]
+// This code runs inside clearglass-secure, which aborts on panic in release
+// builds, so it follows the same rules as src/main.rs: outside tests, no
+// unwrap/expect, no indexing and no print macros.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
 
 use age::secrecy::ExposeSecret;
 use age::x25519;
