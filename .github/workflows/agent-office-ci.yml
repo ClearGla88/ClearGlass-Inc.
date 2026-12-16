@@ -99,6 +99,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Typecheck
         run: npm run typecheck
+      - name: Unit tests (evidence and activity rules)
+        run: npm test
       - name: Production build
         env:
           NEXT_TELEMETRY_DISABLED: "1"

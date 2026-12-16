@@ -13,7 +13,7 @@ const BUILDINGS = ["console", "intel_cab", "core", "dish", "studio", "workbench"
 const CAPABILITIES = ["COMPUTE", "FILES", "MEMORY", "WEB", "IMAGES", "TERMINAL"] as const;
 const STATUS_COLORS: Record<string, string> = {
   working: "#67e8f9", waiting_for_approval: "#fbbf24", failed: "#fb7185",
-  blocked: "#fb7185", completed: "#34d399", paused: "#c4b5fd",
+  blocked: "#fb7185", completed: "var(--cg-ok)", paused: "#c4b5fd",
 };
 
 function motionAllowed() {
@@ -89,7 +89,7 @@ export function AgentFlow({ visible, selected, select, demo, halted, recentAgent
           const station = demo ? undefined : stationInventory?.stations.find(s => s.id === building);
           const operational = !halted && stationInventory?.enabled && station?.adapter_ready &&
             station.status === "powered" && (!station.probe_required || station.probe_verified);
-          const color = !station ? "#94a3b8" : operational ? "#34d399" :
+          const color = !station ? "#94a3b8" : operational ? "var(--cg-ok)" :
             halted || station.status === "offline" || station.status === "not_built" ? "#fb7185" : "#fbbf24";
           const x = 36 + index * 109;
           const state = !station ? "UNKNOWN" : halted ? "HALTED" : !stationInventory?.enabled ? "INACTIVE" :
