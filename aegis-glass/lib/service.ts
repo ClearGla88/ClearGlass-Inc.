@@ -35,7 +35,26 @@ export interface AegisDeps {
   keys: AegisKeys;
   /** Milliseconds since epoch. */
   now: () => number;
+  /**
+   * Where each capability's watermark seed and trace token come from. Leave it
+   * unset in production: the default draws from node:crypto. Tests set it so
+   * that a served preview renders the same way on every run.
+   */
+  watermarkRandom?: WatermarkRandom;
 }
+
+/** The per-capability random values that shape a served preview's watermark. */
+export interface WatermarkRandom {
+  /** Layout seed, an integer in [0, 2^31). Not a secret. */
+  seed(): number;
+  /** Single-view trace token: "T-" followed by 10 Crockford base32 characters. */
+  traceToken(): string;
+}
+
+const cryptoWatermarkRandom: WatermarkRandom = {
+  seed: () => randomInt(0, 2 ** 31),
+  traceToken: newTraceToken,
+};
 
 export interface RequestContext {
   /** Random per-browser ID from an HttpOnly cookie. Not a fingerprint. */
@@ -80,9 +99,11 @@ const HUMAN_ERRORS: Record<string, string> = {
 
 export class AegisService {
   readonly deps: AegisDeps;
+  private readonly watermarkRandom: WatermarkRandom;
 
   constructor(deps: AegisDeps) {
     this.deps = deps;
+    this.watermarkRandom = deps.watermarkRandom ?? cryptoWatermarkRandom;
   }
 
   private nowSeconds(): number {
@@ -266,8 +287,8 @@ export class AegisService {
     }
 
     const { previewMaxWidth, capabilityTtlSeconds, watermarkDensity } = decision.obligations;
-    const traceToken = newTraceToken();
-    const seed = randomInt(0, 2 ** 31);
+    const traceToken = this.watermarkRandom.traceToken();
+    const seed = this.watermarkRandom.seed();
     const jti = newTokenId();
     const exp = now + capabilityTtlSeconds;
     const token = signCapability(this.deps.keys.capability, {
