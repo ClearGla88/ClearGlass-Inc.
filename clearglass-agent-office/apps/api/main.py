@@ -34,6 +34,7 @@ from agent_core.office import Office, OfficeError  # noqa: E402
 from agent_core.production_guard import require_nonproduction  # noqa: E402
 from agent_core.providers import OfflineProvider, provider_from_env  # noqa: E402
 from agent_core.reports import compute_kpis  # noqa: E402
+from agent_core.station_floor import FloorError  # noqa: E402
 from apps.api.security import RateLimiter, Settings, require_operator, require_viewer  # noqa: E402
 from apps.api.snapshot import build_snapshot  # noqa: E402
 from apps.worker.auto_start import INTERVAL_SECONDS, run_auto_start  # noqa: E402
@@ -61,6 +62,12 @@ class StationProbeBody(Body):
     reason: str = Field(min_length=8, max_length=2000)
 
 
+class FloorBody(Body):
+    # Shape, limits and room membership are checked by agent_core.station_floor.normalize.
+    plan: dict[str, Any]
+    reason: str = Field(min_length=8, max_length=2000)
+
+
 class DecisionBody(Body):
     decision: Literal["approve", "reject", "modify"]
     reason: str = Field(min_length=1, max_length=2000)
@@ -81,6 +88,7 @@ class AgentSpec(Body):
     memory_scopes: list[str] = Field(default_factory=lambda: ["company"], max_length=10)
     clearance: Literal["public", "internal", "confidential", "restricted"] = "internal"
     room: str | None = None
+    desk: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")  # home desk on the station floor
 
 
 class AgentPatch(Body):
@@ -367,6 +375,10 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
     @app.exception_handler(ApprovalError)
     async def approval_error(_: Request, exc: ApprovalError) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.exception_handler(FloorError)
+    async def floor_error(_: Request, exc: FloorError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=400)
 
     @app.exception_handler(MemoryError_)
     async def memory_error(_: Request, exc: MemoryError_) -> JSONResponse:
@@ -751,6 +763,24 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         office.log(p.id, "human", "station.probe_requested", mission.id, {"station": station, "reason": body.reason})
         office.run_mission(mission.id)
         return office.mission_detail(mission.id)
+
+    @app.get("/stations/floor", tags=["stations"])
+    def floor_state(request: Request, _: Principal = Viewer) -> dict[str, Any]:
+        from agent_core.station_floor import describe
+
+        return describe(_office(request))
+
+    @app.post("/stations/floor", tags=["stations"])
+    def floor_save(body: FloorBody, request: Request, p: Principal = Operator) -> dict[str, Any]:
+        from agent_core.station_floor import save
+
+        return save(_office(request), p, body.plan, body.reason)
+
+    @app.post("/stations/floor/clear", tags=["stations"])
+    def floor_clear(body: ReasonBody, request: Request, p: Principal = Operator) -> dict[str, Any]:
+        from agent_core.station_floor import clear
+
+        return clear(_office(request), p, body.reason)
 
     @app.get("/stations/console", tags=["stations"])
     def console_state(request: Request, _: Principal = Viewer) -> dict[str, Any]:

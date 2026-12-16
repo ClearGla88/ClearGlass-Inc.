@@ -13,6 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from agent_core import station_floor
 from agent_core.approvals import SYSTEM, ApprovalDesk, ApprovalError, Principal
 from agent_core.config import (
     ConfigError,
@@ -866,25 +867,42 @@ class Office:
             raise OfficeError("; ".join(mine))
 
     def hire_agent(self, spec: dict[str, Any], principal: Principal) -> Agent:
-        if self.agent(str(spec.get("id", ""))) is not None:
-            raise OfficeError("an agent with that id already exists")
-        dept = {d.id: d for d in self.departments()}
-        try:
-            agent = build_agent(spec, self.config.base_grants, dept)
-        except (KeyError, ConfigError) as exc:
-            raise OfficeError(f"invalid agent spec: {exc}") from exc
-        agent.created_at = agent.updated_at = self.clock.iso()
-        self._check_grants(agent)
-        self.store.put(agent, agent.created_at)
-        self._write_grants(agent, principal.id)
-        self.log(
-            principal.id,
-            "human",
-            "agent.hired",
-            agent.id,
-            {"department": agent.department, "permissions": agent.permissions, "tools": agent.tools},
-            "medium",
-        )
+        spec = dict(spec)
+        desk = spec.pop("desk", None)  # optional home desk on the station floor, chosen at hire
+        with self.store.lock:  # the desk check, the hire and the desk assignment stand or fall together
+            if self.agent(str(spec.get("id", ""))) is not None:
+                raise OfficeError("an agent with that id already exists")
+            dept = {d.id: d for d in self.departments()}
+            try:
+                agent = build_agent(spec, self.config.base_grants, dept)
+            except (KeyError, ConfigError) as exc:
+                raise OfficeError(f"invalid agent spec: {exc}") from exc
+            desk_reason = f"Home desk {desk} chosen when {agent.id} was hired"
+            if desk is not None:
+                try:
+                    station_floor.require_operator(principal, desk_reason)
+                    station_floor.check_free_desk(self, desk)
+                except (station_floor.FloorError, ApprovalError) as exc:
+                    raise OfficeError(str(exc)) from exc
+            agent.created_at = agent.updated_at = self.clock.iso()
+            self._check_grants(agent)
+            self.store.put(agent, agent.created_at)
+            self._write_grants(agent, principal.id)
+            self.log(
+                principal.id,
+                "human",
+                "agent.hired",
+                agent.id,
+                {
+                    "department": agent.department,
+                    "permissions": agent.permissions,
+                    "tools": agent.tools,
+                    **({"desk": desk} if desk is not None else {}),
+                },
+                "medium",
+            )
+            if desk is not None:
+                station_floor.assign_desk(self, principal, desk, agent.id, desk_reason)
         return agent
 
     def clone_agent(self, agent_id: str, new_id: str, callsign: str, principal: Principal) -> Agent:

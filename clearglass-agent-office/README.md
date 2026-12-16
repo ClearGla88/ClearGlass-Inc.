@@ -37,6 +37,7 @@ CLEARGLASS: See Through Everything
 | Simulation Chamber (4 seeded scenario types, sandbox-only) | Runs | `tests/test_memory_and_simulation.py` |
 | FastAPI API (operator/viewer roles, fails closed in production, rate limits) | Runs | `tests/test_api.py` |
 | Console: 10 views, dark-glass UI, server-side action proxy, passphrase sign-in | Builds; checked in Chromium | `npm run build`, Playwright run in this session |
+| Station floor (Stations pilot): props placed in a room decide that room's station access; a bay needs a PC to run; build mode at `/station-floor`; home desk chosen at hire | Runs locally behind `OFFICE_STATIONS_PILOT=1`. It only narrows access: a prop never grants a tool, powers a station or skips an approval. Bays report capacity; runs are still one at a time per process | `tests/test_station_floor.py`, `tests/test_station_floor_api.py`, `apps/web/tests/station-floor.test.mts`, [docs/STATION_FLOOR.md](docs/STATION_FLOOR.md) |
 | PostgreSQL 16 schema with append-only triggers and integrity checks | Applies to a real server | `tests/test_postgres_schema.py` (CI service container) |
 | External connectors (publish, email, deploy, payments, contracts) | **Dry-run only.** Approved actions produce a receipt; nothing leaves the machine. | `tests/test_approvals.py` |
 | Runtime on PostgreSQL, Redis queue, OIDC sign-in, live connectors | **Not built.** See [docs/ROADMAP.md](docs/ROADMAP.md). | — |

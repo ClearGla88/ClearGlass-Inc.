@@ -17,7 +17,8 @@ state changes and grants; the existing append-only audit ledger records changes.
 | Workbench | Locked: the existing subprocess runner is not a container sandbox |
 
 The station gate is additional to the existing policy engine. An explicit
-station grant never grants underlying tool access. Existing approval gates,
+station grant, or a prop placed on the station floor, never grants underlying
+tool access. Existing approval gates,
 external dry-run connectors and revenue controls remain unchanged. No station
 has verified token or CPU metering, usage counters or in-flight cancellation.
 Existing tool mappings are limited to known action types; no generic arbitrary
@@ -30,6 +31,12 @@ POST /stations/{station}/grants/{agent_id}/{allow}. Mutations use the existing
 operator authentication and audit system. The Next.js proxy only forwards
 allow-listed routes and the Stations page shows unknown if disconnected.
 Existing /stations/console endpoints are preserved.
+
+Station floor (docs/STATION_FLOOR.md): GET /stations/floor; POST /stations/floor;
+POST /stations/floor/clear. While a floor plan is saved, the props in an agent's
+room decide its station access instead of per-agent grants, and the grant
+endpoint returns 409. With no PC in any bay, nothing runs: NO COMPUTE — ADD A PC.
+Bays report capacity only; runs are still one at a time per process.
 
 Rollout: verify CI before merging. Validate in a private, single-process
 local environment, set the pilot flag, power Console, then grant scoped

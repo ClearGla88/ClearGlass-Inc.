@@ -14,10 +14,12 @@ export type Station = {
   probe_last_event?: string | null;
   note: string;
   grants: string[];
+  grant_source?: "floor" | "operator";
+  placed?: number | null;
   usage: number | null;
   cancellation_verified: boolean;
 };
-export type Inventory = { enabled: boolean; stations: Station[] };
+export type Inventory = { enabled: boolean; mode?: "floor" | "operator_grants"; stations: Station[] };
 
 type ProbeReceipt = {
   mission: { id: string };
@@ -52,7 +54,12 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
         <p className="text-sm">{station.note}</p>
         {station.probe_required && <p className="text-xs text-faint">Latest probe: {station.probe_last_event ?? "not recorded"} · {station.probe_verified ? "Passed" : "Not verified"}</p>}
         <p className="text-xs text-faint">Usage: unknown · In-flight cancellation: unverified</p>
-        <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>
+        {station.grant_source === "floor"
+          ? <p className="text-sm">Floor plan decides access: {station.id === "console"
+              ? `${station.placed ?? 0} bay${station.placed === 1 ? "" : "s"} with a PC`
+              : `${station.placed ?? 0} placed · ${station.grants.length} agent${station.grants.length === 1 ? "" : "s"} can draw on it`}.{" "}
+              <Link href="/station-floor" className="text-accent">Edit the floor</Link></p>
+          : <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>}
         <label className="block text-sm">Owner reason
           <input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 block w-full rounded border border-line bg-transparent p-2" />
         </label>
@@ -68,10 +75,12 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
-          <div className="flex gap-2">
-            <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason }))}>Grant</Button>
-            <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
-          </div>
+          {data.mode === "floor"
+            ? <p className="text-xs text-faint">Per-agent grants are off while a floor plan is saved. Place or remove the prop in the agent&apos;s room instead.</p>
+            : <div className="flex gap-2">
+              <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason }))}>Grant</Button>
+              <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
+            </div>}
         </>}
         {station.probe_required && (
           <section className="space-y-2 rounded-lg border border-line p-3">
