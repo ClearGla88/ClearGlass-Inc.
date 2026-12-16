@@ -1019,6 +1019,7 @@ class Office:
             "engaged_by": principal.id,
             "engaged_at": now,
             "incident_id": incident.id,
+            "agents_paused": paused,
         }
         self.store.set_state("emergency_stop", state)
         self.post_message(
@@ -1050,8 +1051,11 @@ class Office:
             return state
         now = self.clock.iso()
         resumed = []
+        # Resume only what the stop paused. An agent the operator paused beforehand stays paused.
+        # A stop recorded before this list existed has no list: every paused agent resumes, as before.
+        stop_paused = state.get("agents_paused")
         for agent in self.agents():
-            if agent.status == "paused":
+            if agent.status == "paused" and (stop_paused is None or agent.id in stop_paused):
                 agent.status = "idle"
                 agent.updated_at = now
                 self.store.put(agent, now)

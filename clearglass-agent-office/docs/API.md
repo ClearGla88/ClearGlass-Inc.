@@ -68,7 +68,7 @@ and interactive docs at `/docs`. This page is the contract summary.
 | GET | `/vault` | viewer | Secret references and whether each is configured (never values) |
 | GET | `/emergency-stop` | viewer | Current stop state |
 | POST | `/emergency-stop` | operator | Engage (`{reason}`, 12+ characters) |
-| POST | `/emergency-stop/release` | operator | Release (`{reason}`) |
+| POST | `/emergency-stop/release` | operator | Release (`{reason}`). Resumes only the agents the stop paused (`agents_paused` in the stop state); an agent paused before the stop stays paused |
 | GET | `/revenue` | viewer | Revenue Floor read model: readiness, offers, desks, opportunities, actions, money, metrics, connectors |
 | GET | `/revenue/opportunities/{id}` | viewer | One opportunity with its actions, money events and audit events |
 | POST | `/revenue/offers/{sku}/decision` | operator | Approve with terms, reject, or retire an offer (`{decision, reason, terms}`) |
