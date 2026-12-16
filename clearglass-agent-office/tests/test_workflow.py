@@ -118,3 +118,31 @@ def test_finance_desk_input_error_fails_with_a_clear_reason(office):
     assert t.status == "failed"
     assert "KeyError" not in t.error and "missing" in t.error and "record" in t.error
     assert office.agent("revenue.delivery").status == "failed"
+
+
+def test_finance_desk_agent_recovers_from_a_transient_fault(office):
+    from agent_core.skills import HANDLERS
+
+    calls = []
+
+    def flaky(ctx):
+        calls.append(ctx["task_id"])
+        if len(calls) == 1:
+            raise TimeoutError("induced fault")
+        return HANDLERS["analysis.run"](ctx)
+
+    office.tools.register("analysis.run", flaky)
+    m = office.create_mission(
+        _finance_mission(
+            {"type": "analysis.run", "params": {"question": "unit economics"}}, 3, "revenue.pricing-analyst"
+        ),
+        created_by="operator.founder",
+    )
+    office.run_mission(m.id)
+    t = office.store.list(Task)[0]
+    agent = office.agent("revenue.pricing-analyst")
+    assert (t.status, t.attempts, len(calls)) == ("completed", 2, 2)
+    assert agent.status == "completed" and agent.metrics.get("tasks_failed", 0) == 0
+    assert office.audit.events(event_type="action.failed")
+    assert office.store.get(Mission, m.id).status == "completed"
+    assert office.audit.verify().ok
