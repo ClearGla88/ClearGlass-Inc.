@@ -12,6 +12,7 @@ from agent_core.models import Decision, Mission, Permission, Report, RiskAssessm
 from agent_core.office import Office
 from agent_core.reports import compute_kpis, objective_progress
 from agent_core.station_capabilities import ACTION_STATIONS, inventory
+from agent_core.station_floor import describe as floor_plan
 from simulation.sandbox import SCENARIOS
 
 
@@ -63,6 +64,7 @@ def build_snapshot(office: Office, *, audit_limit: int = 150, message_limit: int
         "source": "live",
         "station_inventory": inventory(office),
         "station_action_map": ACTION_STATIONS,
+        "station_floor": floor_plan(office),
         "company": office.company().to_dict(),
         "objectives": objective_progress(office, kpis),
         "rooms": office.config.rooms,

@@ -32,7 +32,7 @@ and interactive docs at `/docs`. This page is the contract summary.
 | GET | `/agents` | viewer | Agent directory |
 | GET | `/agents/{id}` | viewer | Agent plus its last 50 audit events |
 | POST | `/agents` | operator | Hire: validated against the org rules; base grants added |
-| POST | `/agents/{id}/clone` | operator | Clone grants into a new identity (`new_id`, `callsign`) |
+| POST | `/agents/{id}/clone` | operator | Clone grants into a new identity (`new_id`, `callsign`). Each grant keeps the parent's limits and expiry, so a clone never holds more than its parent |
 | PATCH | `/agents/{id}` | operator | Edit objective, tools, permissions, scopes; version bumps; grant edits audited as high |
 | POST | `/agents/{id}/{pause\|resume\|retire}` | operator | Lifecycle; retired agents keep their history |
 | GET | `/agents/{id}/grants` | viewer | The agent's grant records with limits, expiry, and revocation |

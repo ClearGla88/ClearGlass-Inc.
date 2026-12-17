@@ -1,5 +1,7 @@
 // Shapes returned by GET /snapshot (apps/api/snapshot.py). Only the fields the console reads are typed.
 
+import type { FloorCompute, StationFloor } from "./station-floor";
+
 export type Tier = "low" | "medium" | "high" | "critical";
 export type AgentStatus =
   | "idle" | "working" | "waiting_for_approval" | "blocked" | "completed" | "failed" | "paused" | "retired";
@@ -130,11 +132,16 @@ export interface CityStation {
   id: string; capability: string; status: string; adapter_ready: boolean;
   probe_required?: boolean; probe_verified?: boolean; probe_last_event?: string | null;
   note: string; grants: string[]; usage: number | null; cancellation_verified: boolean;
+  /** "floor": the props in each agent's room decide; "operator": per-agent grants decide. */
+  grant_source?: "floor" | "operator"; placed?: number | null;
 }
 
 export interface Snapshot {
-  station_inventory?: { enabled: boolean; stations: CityStation[] };
+  station_inventory?: {
+    enabled: boolean; mode?: "floor" | "operator_grants"; compute?: FloorCompute | null; stations: CityStation[];
+  };
   station_action_map?: Record<string, string>;
+  station_floor?: StationFloor;
   generated_at: string;
   source: "live" | "snapshot";
   auto_start?: { enabled: boolean; interval_seconds: number };

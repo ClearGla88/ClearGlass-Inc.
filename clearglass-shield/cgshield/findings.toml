@@ -1,0 +1,116 @@
+# Customer-facing text for every finding. Edit freely; keep the {placeholders}.
+# severity: critical (40 points), high (20), medium (10), low (4). The risk score is the sum, capped at 100.
+
+[spf-missing]
+severity = "high"
+title = "No SPF record"
+why = "Mail servers can't tell email you really sent from email forged in your name."
+fix = "Publish one SPF record that lists every service that sends email for you (your mailbox provider, newsletter tool, invoicing system)."
+
+[spf-multiple]
+severity = "high"
+title = "More than one SPF record"
+why = "Mail servers treat a domain with two SPF records as having a broken one (RFC 7208, section 4.5)."
+fix = "Merge the records into a single SPF record."
+
+[spf-pass-all]
+severity = "critical"
+title = "SPF approves email from any server on the internet"
+why = "A record ending in +all tells receivers that forged email is legitimate."
+fix = "Change the end of your SPF record to -all, or ~all while you test."
+
+[spf-no-policy]
+severity = "medium"
+title = "SPF doesn't say what to do with unlisted servers"
+why = "Without -all or ~all at the end, the record gives receivers no instruction about forged email."
+fix = "End the SPF record with -all, or ~all until you have confirmed every sending service is listed."
+
+[dmarc-missing]
+severity = "high"
+title = "No DMARC record"
+why = "Nothing tells receiving mail servers to reject email that fakes your address, and you get no reports when someone tries."
+fix = "Publish a DMARC record with p=none and a reporting address, then move to p=quarantine and p=reject once the reports show only your real senders."
+
+[dmarc-multiple]
+severity = "high"
+title = "More than one DMARC record"
+why = "With more than one record, receivers apply none of them (RFC 7489, section 6.6.3)."
+fix = "Delete all but one DMARC record."
+
+[dmarc-monitor]
+severity = "medium"
+title = "DMARC only monitors (p=none)"
+why = "Forged email that fails the check is still delivered."
+fix = "Once the reports show only your real senders, change p=none to p=quarantine, then to p=reject."
+
+[dkim-not-found]
+severity = "low"
+title = "No DKIM key found at common selector names"
+why = "DKIM signs your outgoing email so receivers can verify it really came from you. We only check common selector names, so a key under a custom name would not show here."
+fix = "Turn on DKIM signing in {provider} and publish the DNS record it gives you."
+
+[tls-invalid]
+severity = "critical"
+title = "The website's certificate is not trusted ({reason})"
+why = "Browsers show a full-page security warning instead of your site."
+fix = "Renew or reissue the certificate for {domain}, and turn on automatic renewal if your host offers it."
+
+[tls-handshake]
+severity = "medium"
+title = "A secure connection to the website failed ({reason})"
+why = "Visitors' browsers may fail to connect the same way."
+fix = "Ask your web host to check the HTTPS setup for {domain}."
+
+[tls-expiring]
+severity = "medium"
+title = "The website's certificate expires in {days} days"
+why = "When it expires, browsers show a security warning instead of your site."
+fix = "Renew it now, and turn on automatic renewal if your host offers it."
+
+[http-no-redirect]
+severity = "medium"
+title = "Visiting http://{domain} doesn't switch to the secure version"
+why = "People who type your address without https can land on an unencrypted page."
+fix = "Set your site to redirect every http:// request to https://."
+
+[hdr-hsts]
+severity = "medium"
+title = "Browsers aren't told to always use HTTPS (no HSTS header)"
+why = "Without it, a browser on a hostile network can be steered to the unencrypted version of your site."
+fix = "Add the Strict-Transport-Security header; your host or web developer can switch it on."
+
+[hdr-csp]
+severity = "low"
+title = "No Content Security Policy"
+why = "A CSP limits which scripts can run on your pages, which reduces the damage if a plugin or your site is compromised."
+fix = "Add a Content-Security-Policy header, starting in report-only mode so nothing breaks."
+
+[hdr-nosniff]
+severity = "low"
+title = "X-Content-Type-Options header is missing"
+why = "Without it, browsers may guess a file's type, which can let uploaded content run as a script."
+fix = "Add the header X-Content-Type-Options: nosniff."
+
+[hdr-frame]
+severity = "low"
+title = "No clickjacking protection"
+why = "Another site can load your pages in a hidden frame to trick visitors into clicking."
+fix = "Add X-Frame-Options: DENY, or a Content-Security-Policy frame-ancestors rule."
+
+[port-exposed]
+severity = "high"
+title = "{service} (port {port}) is reachable from the internet on {ip}"
+why = "Remote access and database services that face the internet are frequent targets of password guessing and exploits."
+fix = "Close the port at your firewall, or put the service behind a VPN."
+
+[cves-listed]
+severity = "medium"
+title = "Shodan lists {count} published vulnerabilities for software on {ip}"
+why = "Shodan matches software versions to published vulnerabilities. That is not proof the flaw can be used against you."
+fix = "Update the software on this address, then rescan. The vulnerability IDs are listed under What we observed."
+
+[breach-exposure]
+severity = "high"
+title = "{count} of your email addresses appear in {breaches} known data breaches"
+why = "Passwords leaked in breaches get tried against other services; a reused password gives attackers a way in."
+fix = "Have these people change any password they reused, and turn on multi-factor sign-in for email and remote access."

@@ -14,13 +14,15 @@ export type Station = {
   probe_last_event?: string | null;
   note: string;
   grants: string[];
+  grant_source?: "floor" | "operator";
+  placed?: number | null;
   usage: number | null;
   telemetry?: { utc_date: string; pending_tasks: number; running_tasks: number; waiting_approval_tasks: number; completed_actions_today: number; failed_actions_today: number; verification_failures_today: number } | null;
   budget?: { utc_date?: string; admitted_jobs?: number; daily_job_limit?: number; active_slots?: number; concurrency_limit?: number; thread_cpu_ns?: number; thread_cpu_limit_minutes?: number; blocked_reason?: string | null } | null;
   intel_modes?: Record<string, "read_only" | "read_write"> | null;
   cancellation_verified: boolean;
 };
-export type Inventory = { enabled: boolean; stations: Station[] };
+export type Inventory = { enabled: boolean; mode?: "floor" | "operator_grants"; stations: Station[] };
 
 type ProbeReceipt = {
   mission: { id: string };

@@ -27,11 +27,15 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const openTasks = (id: string) =>
     snap.missions.flatMap((m) => m.tasks).filter((t) => t.assignee === id && !["completed", "failed", "cancelled"].includes(t.status)).length;
   const taskTitle = Object.fromEntries(snap.missions.flatMap((m) => m.tasks).map((t) => [t.id, t.title]));
+  const floor = snap.station_floor?.mode === "floor" ? snap.station_floor.plan : null;
+  const freeDesks = (floor?.props ?? []).filter((p) => p.kind === "desk" && !p.agent).map((p) => ({
+    id: p.id, label: `${p.id} in ${floor?.rooms.find((r) => r.id === p.room)?.name ?? p.room ?? "a room"}`,
+  }));
 
   return (
     <>
       <PageHeader kicker={`${snap.agents.length} agents · ${snap.departments.length} departments`} title="Agent Directory">
-        <HireAgent />
+        <HireAgent desks={freeDesks} />
       </PageHeader>
       <nav aria-label="Filter by department" className="mb-4 flex flex-wrap gap-2">
         <Link href="/agents" className={`rounded-full border px-3 py-1 text-xs ${!dept ? "border-accent/50 text-accent" : "border-line text-dim"}`}>All</Link>

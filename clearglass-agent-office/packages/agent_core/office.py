@@ -13,6 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from agent_core import station_floor
 from agent_core.approvals import SYSTEM, ApprovalDesk, ApprovalError, Principal
 from agent_core.config import (
     ConfigError,
@@ -249,18 +250,24 @@ class Office:
             self.memory.add_approved(op, "company", title, content, source, "internal", tags)
 
     def _write_grants(
-        self, agent: Agent, granted_by: str, constraints: dict[str, dict[str, Any]] | None = None
+        self,
+        agent: Agent,
+        granted_by: str,
+        constraints: dict[str, dict[str, Any]] | None = None,
+        *,
+        limits: dict[str, Permission] | None = None,
     ) -> None:
         """Sync grant records with ``agent.permissions``.
 
         A domain that stays keeps its constraints and expiry unless new ones are given;
-        a domain that was dropped is marked revoked (never deleted).
+        a domain that was dropped is marked revoked (never deleted). ``limits`` gives a domain
+        the constraints and expiry of another grant: a clone takes its parent's, so it never holds more.
         """
         now = self.clock.iso()
         existing = {g.domain: g for g in self.grants(agent.id)}
         for domain, level in agent.permissions.items():
             prior = existing.get(domain)
-            keep = prior if prior and not prior.revoked_at else None
+            keep = (limits or {}).get(domain) or (prior if prior and not prior.revoked_at else None)
             new_constraints = (constraints or {}).get(domain)
             self.store.put(
                 Permission(
@@ -882,54 +889,81 @@ class Office:
         if mine:
             raise OfficeError("; ".join(mine))
 
-    def hire_agent(self, spec: dict[str, Any], principal: Principal) -> Agent:
-        if self.agent(str(spec.get("id", ""))) is not None:
-            raise OfficeError("an agent with that id already exists")
-        dept = {d.id: d for d in self.departments()}
-        try:
-            agent = build_agent(spec, self.config.base_grants, dept)
-        except (KeyError, ConfigError) as exc:
-            raise OfficeError(f"invalid agent spec: {exc}") from exc
-        agent.created_at = agent.updated_at = self.clock.iso()
-        self._check_grants(agent)
-        self.store.put(agent, agent.created_at)
-        self._write_grants(agent, principal.id)
-        self.log(
-            principal.id,
-            "human",
-            "agent.hired",
-            agent.id,
-            {"department": agent.department, "permissions": agent.permissions, "tools": agent.tools},
-            "medium",
-        )
+    def hire_agent(
+        self, spec: dict[str, Any], principal: Principal, *, limits: dict[str, Permission] | None = None
+    ) -> Agent:
+        spec = dict(spec)
+        desk = spec.pop("desk", None)  # optional home desk on the station floor, chosen at hire
+        with self.store.lock:  # the desk check, the hire and the desk assignment stand or fall together
+            if self.agent(str(spec.get("id", ""))) is not None:
+                raise OfficeError("an agent with that id already exists")
+            dept = {d.id: d for d in self.departments()}
+            try:
+                agent = build_agent(spec, self.config.base_grants, dept)
+            except (KeyError, ConfigError) as exc:
+                raise OfficeError(f"invalid agent spec: {exc}") from exc
+            desk_reason = f"Home desk {desk} chosen when {agent.id} was hired"
+            if desk is not None:
+                try:
+                    station_floor.require_operator(principal, desk_reason)
+                    station_floor.check_free_desk(self, desk)
+                except (station_floor.FloorError, ApprovalError) as exc:
+                    raise OfficeError(str(exc)) from exc
+            agent.created_at = agent.updated_at = self.clock.iso()
+            self._check_grants(agent)
+            self.store.put(agent, agent.created_at)
+            self._write_grants(agent, principal.id, limits=limits)
+            self.log(
+                principal.id,
+                "human",
+                "agent.hired",
+                agent.id,
+                {
+                    "department": agent.department,
+                    "permissions": agent.permissions,
+                    "tools": agent.tools,
+                    **({"desk": desk} if desk is not None else {}),
+                },
+                "medium",
+            )
+            if desk is not None:
+                station_floor.assign_desk(self, principal, desk, agent.id, desk_reason)
         return agent
 
     def clone_agent(self, agent_id: str, new_id: str, callsign: str, principal: Principal) -> Agent:
-        src = self.agent(agent_id)
-        if src is None:
-            raise OfficeError("unknown agent")
-        spec = {
-            **{
-                k: getattr(src, k)
-                for k in (
-                    "department",
-                    "reports_to",
-                    "objective",
-                    "success_criteria",
-                    "skills",
-                    "memory_scopes",
-                    "clearance",
-                    "room",
-                )
-            },
-            "id": new_id,
-            "callsign": callsign,
-            "name": f"{src.name} (clone)",
-            "permissions": dict(src.permissions),
-            "tools": list(src.tools),
-        }
-        agent = self.hire_agent(spec, principal)
-        self.log(principal.id, "human", "agent.cloned", agent.id, {"from": agent_id})
+        with self.store.lock:  # the parent's grants are read and copied in one step
+            src = self.agent(agent_id)
+            if src is None:
+                raise OfficeError("unknown agent")
+            spec = {
+                **{
+                    k: getattr(src, k)
+                    for k in (
+                        "department",
+                        "reports_to",
+                        "objective",
+                        "success_criteria",
+                        "skills",
+                        "memory_scopes",
+                        "clearance",
+                        "room",
+                    )
+                },
+                "id": new_id,
+                "callsign": callsign,
+                "name": f"{src.name} (clone)",
+                "permissions": dict(src.permissions),
+                "tools": list(src.tools),
+            }
+            # A clone never holds more than its parent: each domain keeps the parent's limits and expiry.
+            limits = {g.domain: g for g in self.grants(agent_id) if not g.revoked_at and g.domain in src.permissions}
+            agent = self.hire_agent(spec, principal, limits=limits)
+            carried = {
+                d: {"constraints": g.constraints, "expires_at": g.expires_at}
+                for d, g in sorted(limits.items())
+                if g.constraints or g.expires_at
+            }
+            self.log(principal.id, "human", "agent.cloned", agent.id, {"from": agent_id, "limits": carried})
         return agent
 
     def update_agent(self, agent_id: str, changes: dict[str, Any], principal: Principal) -> Agent:

@@ -2,6 +2,9 @@
 
 A station never grants an underlying tool permission or bypasses existing policy.
 Unsupported adapters cannot be powered. This is not a process sandbox.
+
+Who may use a powered station: with a saved floor plan, the props in the agent's room
+(``station_floor``); without one, per-agent operator grants.
 """
 
 from __future__ import annotations
@@ -9,6 +12,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from agent_core import station_floor
 from agent_core.approvals import ApprovalError
 from agent_core.station_adapters import workbench_ready
 from agent_core.station_console import STATES, enabled, snapshot, telemetry
@@ -66,6 +70,8 @@ def _state(office: Office) -> dict:
 
 def inventory(office: Office) -> dict:
     state = _state(office)
+    plan = station_floor.active(office)
+    agents = office.agents() if plan else []
     stations = []
     outcomes = []
     for event_type in ("action.executed", "action.failed", "verification.failed"):
@@ -108,7 +114,9 @@ def inventory(office: Office) -> dict:
                 "probe_verified": verified,
                 "probe_last_event": latest["ts"] if latest else None,
                 "note": note,
-                "grants": item.get("grants", []) if name != "console" else ["default"],
+                "grants": _grants(name, item, plan, agents),
+                "grant_source": "floor" if plan else "operator",
+                "placed": _placed(name, plan),
                 "usage": None,
                 "intel_modes": item.get("modes", {}) if name == "intel_cab" else None,
                 "telemetry": telemetry(office) if name == "console" and enabled() else None,
@@ -116,7 +124,29 @@ def inventory(office: Office) -> dict:
                 "cancellation_verified": False,
             }
         )
-    return {"enabled": enabled(), "stations": stations}
+    return {
+        "enabled": enabled(),
+        "mode": "floor" if plan else "operator_grants",
+        "compute": station_floor.compute(plan) if plan else None,
+        "stations": stations,
+    }
+
+
+def _grants(name: str, item: dict, plan: dict | None, agents: list) -> list[str]:
+    if name == "console":
+        return ["default"]
+    if plan is None:
+        return item.get("grants", [])
+    return sorted(a.id for a in agents if station_floor.supplying(plan, a.id, name))
+
+
+def _placed(name: str, plan: dict | None) -> int | None:
+    """How many props (or, for the Console, PC bays) supply this station on the floor; None without a floor."""
+    if plan is None:
+        return None
+    if name == "console":
+        return sum(1 for b in plan["bays"] if b["pc"])
+    return sum(1 for p in plan["props"] if station_floor.PROPS.get(p["kind"]) == name)
 
 
 def _operator(principal: Principal, reason: str) -> None:
@@ -159,6 +189,8 @@ def grant(
     office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str, mode: str = "read_only"
 ) -> dict:
     _operator(principal, reason)
+    if station_floor.active(office) is not None:
+        raise ApprovalError("a floor plan is saved: place the prop in the agent's room instead of granting")
     if station not in STATIONS or station == "console" or office.agent(agent_id) is None:
         raise ApprovalError("unknown agent or non-Console station")
     if mode not in {"read_only", "read_write"} or (station != "intel_cab" and mode != "read_only"):
@@ -205,6 +237,9 @@ def capability_block(office: Office, agent_id: str, action_type: str) -> str | N
     item = _state(office).get(station, {})
     if item.get("status") != "powered":
         return f"{station}: station is not powered"
+    plan = station_floor.active(office)
+    if plan is not None:  # the floor is the permission surface: operator grants are not consulted
+        return station_floor.scope_block(plan, agent_id, station)
     if agent_id not in item.get("grants", []):
         return f"{station}: agent has no station grant"
     if action_type == "station.file_write" and item.get("modes", {}).get(agent_id) != "read_write":

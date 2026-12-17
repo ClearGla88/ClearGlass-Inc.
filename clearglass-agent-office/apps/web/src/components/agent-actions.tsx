@@ -54,9 +54,10 @@ const TEMPLATE = {
   tools: ["content.studio"],
 };
 
-export function HireAgent() {
+export function HireAgent({ desks = [] }: { desks?: { id: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(JSON.stringify(TEMPLATE, null, 2));
+  const [desk, setDesk] = useState("");
   const { pending, error, run, setError } = useAction();
   if (!open) return <Button variant="primary" onClick={() => setOpen(true)}>Hire agent</Button>;
   return (
@@ -68,10 +69,19 @@ export function HireAgent() {
       </p>
       <textarea aria-label="Agent specification (JSON)" rows={12} value={text} onChange={(e) => setText(e.target.value)}
         className="mono mt-3 w-full p-3 text-xs" />
+      {desks.length > 0 && (
+        <label className="mt-3 block text-sm">Home desk on the station floor (sets the agent&apos;s room and its station gear)
+          <select value={desk} onChange={(e) => setDesk(e.target.value)} className="mt-1 block w-full rounded border border-line bg-bg p-2">
+            <option value="">No desk: draws on every room&apos;s gear</option>
+            {desks.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+          </select>
+        </label>
+      )}
       <div className="mt-3 flex gap-2">
         <Button variant="primary" disabled={pending} onClick={() => {
           let spec: unknown;
           try { spec = JSON.parse(text); } catch { setError("not valid JSON"); return; }
+          if (desk && spec && typeof spec === "object" && !Array.isArray(spec)) spec = { ...spec, desk };
           run(() => post("agents", spec), () => setOpen(false));
         }}>{pending ? "Hiring…" : "Hire"}</Button>
         <Button gated={false} onClick={() => setOpen(false)}>Cancel</Button>

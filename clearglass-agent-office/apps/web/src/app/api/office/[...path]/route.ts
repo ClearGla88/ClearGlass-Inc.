@@ -25,6 +25,7 @@ const ALLOWED: { method: "POST" | "PATCH"; pattern: RegExp }[] = [
   { method: "POST", pattern: new RegExp(`^stations/${ID}/state/(not_built|built|powered|degraded|offline)$`) },
   { method: "POST", pattern: new RegExp(`^stations/${ID}/grants/${ID}/(true|false)$`) },
   { method: "POST", pattern: /^stations\/(dish|studio|workbench)\/probe$/ },
+  { method: "POST", pattern: /^stations\/floor(\/clear)?$/ },
   // Revenue Floor: each path is an operator act the API checks again (packages/revenue_ops/desk.py).
   { method: "POST", pattern: new RegExp(`^revenue/offers/${ID}/decision$`) },
   { method: "POST", pattern: /^revenue\/(settings|opportunities|suppressions|costs|cycle|pause|resume)$/ },

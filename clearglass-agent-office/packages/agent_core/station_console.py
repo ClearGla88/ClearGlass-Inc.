@@ -63,7 +63,9 @@ def blocked_reason(office: Office) -> str | None:
         return "idle, no compute: Console is " + state["status"]
     if not isinstance(office.provider, OfflineProvider):
         return "Console blocks unmetered external model calls"
-    return None
+    from agent_core.station_floor import compute_block  # a saved floor also needs a PC in a bay
+
+    return compute_block(office)
 
 
 def set_status(office: Office, principal: Principal, status: str, reason: str) -> dict:

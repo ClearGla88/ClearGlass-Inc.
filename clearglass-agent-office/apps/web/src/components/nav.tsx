@@ -7,6 +7,7 @@ export const NAV = [
   { href: "/", label: "Headquarters", code: "HQ" },
   { href: "/command-city", label: "Command City", code: "CC" },
   { href: "/stations", label: "Stations", code: "ST" },
+  { href: "/station-floor", label: "Station Floor", code: "SF" },
   { href: "/agents", label: "Agent Directory", code: "AG" },
   { href: "/missions", label: "Mission Control", code: "MC" },
   { href: "/floor", label: "Collaboration Floor", code: "CF" },
