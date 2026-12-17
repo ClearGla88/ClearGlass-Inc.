@@ -102,6 +102,7 @@ def inventory(office: Office) -> dict:
                 "grants": item.get("grants", []) if name != "console" else ["default"],
                 "usage": None,
                 "telemetry": telemetry(office) if name == "console" and enabled() else None,
+                "budget": office.executor.console_budget.status() if name == "console" and enabled() else None,
                 "cancellation_verified": False,
             }
         )

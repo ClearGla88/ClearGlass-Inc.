@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from agent_core.approvals import ApprovalError
 from agent_core.models import Agent, Approval, Report, RiskAssessment, ShadowDivergence
+from agent_core.station_budget import ConsoleBudget
 from agent_core.station_capabilities import capability_block
 from agent_core.station_console import blocked_reason
 from audit_ledger.canonical import digest, redact
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class PerformResult:
-    status: str  # completed | waiting_approval | denied | failed
+    status: str  # completed | waiting_approval | paused | denied | failed
     decision: GateDecision
     steps: list[StepResult] = field(default_factory=list)
     output: dict[str, Any] | None = None
@@ -54,6 +55,7 @@ class PerformResult:
 class GovernedExecutor:
     def __init__(self, office: Office) -> None:
         self.office = office
+        self.console_budget = ConsoleBudget(office)
 
     @staticmethod
     def idempotency_digest(request: ActionRequest) -> str:
@@ -215,6 +217,35 @@ class GovernedExecutor:
                 self._tail(steps, 7, "pending", "held: waiting for operator approval")
                 return PerformResult("waiting_approval", decision, steps, approval=approval)
 
+        lease, reason = self.console_budget.reserve(subject)
+        if reason:
+            o.log(
+                request.agent_id,
+                "agent",
+                "station.console.admission_denied",
+                subject,
+                {"reason": reason, "action_type": request.action_type},
+                decision.tier,
+            )
+            self._tail(steps, 7, "skipped", reason)
+            return PerformResult("paused", decision, steps, approval=approval, error=reason)
+        try:
+            return self._execute(request, agent, decision, steps, subject, idem_digest, approval, approved_digest)
+        finally:
+            self.console_budget.release(lease)
+
+    def _execute(
+        self,
+        request: ActionRequest,
+        agent: Agent | None,
+        decision: GateDecision,
+        steps: list[StepResult],
+        subject: str,
+        idem_digest: str | None,
+        approval: Approval | None,
+        approved_digest: str | None,
+    ) -> PerformResult:
+        o = self.office
         # 7. Execution ------------------------------------------------------------
         assert agent is not None and decision.tool_id is not None
         if request.idempotency_key and not o.store.idempotency_claim(
