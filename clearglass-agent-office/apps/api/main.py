@@ -154,6 +154,22 @@ class MemoryBody(Body):
     source: str = Field(min_length=2, max_length=300)
     classification: Literal["public", "internal", "confidential", "restricted"] = "internal"
     tags: list[str] = Field(default_factory=list, max_length=10)
+    memory_type: Literal["fact", "lesson", "decision", "preference"] = "fact"
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    expires_at: str | None = Field(default=None, max_length=40)
+    allow_personal_data: bool = False
+
+
+class MemoryRevision(Body):
+    title: str = Field(min_length=2, max_length=200)
+    content: str = Field(min_length=1, max_length=20000)
+    source: str = Field(min_length=2, max_length=300)
+    classification: Literal["public", "internal", "confidential", "restricted"] = "internal"
+    memory_type: Literal["fact", "lesson", "decision", "preference"] = "fact"
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    expires_at: str | None = Field(default=None, max_length=40)
+    allow_personal_data: bool = False
+    reason: str = Field(min_length=12, max_length=2000)
 
 
 class MemoryDecision(Body):
@@ -556,7 +572,17 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         return (
             _office(request)
             .memory.add_approved(
-                p.id, b["scope"], b["title"], b["content"], b["source"], b["classification"], b["tags"]
+                p.id,
+                b["scope"],
+                b["title"],
+                b["content"],
+                b["source"],
+                b["classification"],
+                b["tags"],
+                memory_type=b["memory_type"],
+                confidence=b["confidence"],
+                expires_at=b["expires_at"],
+                allow_personal_data=b["allow_personal_data"],
             )
             .to_dict()
         )
@@ -566,6 +592,16 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         record_id: str, body: MemoryDecision, request: Request, p: Principal = Operator
     ) -> dict[str, Any]:
         return _office(request).memory.decide(record_id, p.id, body.approve, body.reason).to_dict()
+
+    @app.post("/memory/{record_id}/revise", tags=["knowledge"])
+    def revise_memory(
+        record_id: str, body: MemoryRevision, request: Request, p: Principal = Operator
+    ) -> dict[str, Any]:
+        return _office(request).memory.revise(record_id, p.id, **body.model_dump()).to_dict()
+
+    @app.post("/memory/{record_id}/retire", tags=["knowledge"])
+    def retire_memory(record_id: str, body: ReasonBody, request: Request, p: Principal = Operator) -> dict[str, Any]:
+        return _office(request).memory.retire(record_id, p.id, body.reason).to_dict()
 
     # -- simulation chamber ----------------------------------------------------------------------
     @app.get("/simulations/scenarios", tags=["simulation"])

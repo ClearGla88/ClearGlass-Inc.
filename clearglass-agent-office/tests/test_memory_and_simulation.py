@@ -95,3 +95,77 @@ def test_office_simulations_run_in_the_sandbox_only(office):
         )
     )
     assert blocked.status == "denied"
+
+
+def test_expired_long_term_memory_is_not_visible(office, operator):
+    agent = office.agent("growth.content-writer")
+    expiry = (office.clock.now() + timedelta(minutes=5)).isoformat()
+    rec = office.memory.add_approved(
+        operator.id,
+        "company",
+        "Temporary preference",
+        "Use concise drafts.",
+        "operator",
+        memory_type="preference",
+        confidence=0.9,
+        expires_at=expiry,
+    )
+    assert rec.memory_type == "preference"
+    assert rec.confidence == 0.9
+    assert rec.id in {r.id for r in office.memory.read(agent)}
+    office.clock.advance(timedelta(minutes=6))
+    assert rec.id not in {r.id for r in office.memory.read(agent)}
+
+
+def test_core_gates_direct_memory_and_implicit_task_write(office, operator, monkeypatch):
+    from agent_core.station_capabilities import configure, grant
+    from agent_core.station_console import set_status
+    from tests.test_workflow import draft, mission
+
+    monkeypatch.setenv("OFFICE_STATIONS_PILOT", "1")
+    set_status(office, operator, "powered", "Local offline pilot")
+    m = office.create_mission(mission([draft("a")]), created_by=operator.id)
+    assert office.run_mission(m.id)["completed"] == 1
+    assert not office.memory.all("short_term")
+    assert office.audit.count("station.capability.denied") >= 1
+    agent = office.agent("intel.knowledge-curator")
+    configure(office, operator, "core", "powered", "Enable Core station")
+    with pytest.raises(MemoryError_, match="no station grant"):
+        office.memory.read(agent)
+    grant(office, operator, "core", agent.id, True, "Authorize Core station")
+    assert office.memory.read(agent)
+    configure(office, operator, "core", "offline", "Stop Core station")
+    with pytest.raises(MemoryError_, match="not powered"):
+        office.memory.write_task(agent, m.id, "Note", "Task content.", "test")
+
+
+def test_owner_can_revise_and_retire(office, operator):
+    agent = office.agent("growth.content-writer")
+    rec = office.memory.add_approved(operator.id, "company", "Old note", "Old content.", "operator")
+    changed = office.memory.revise(
+        rec.id,
+        operator.id,
+        "Correct source and content",
+        title="New note",
+        content="New content.",
+        source="operator correction",
+        classification="internal",
+        memory_type="decision",
+        confidence=1.0,
+        expires_at=None,
+    )
+    assert changed.content == "New content."
+    assert changed.memory_type == "decision"
+    retired = office.memory.retire(rec.id, operator.id, "Remove obsolete memory record")
+    assert retired.content == ""
+    assert retired.id not in {r.id for r in office.memory.read(agent)}
+    assert office.audit.count("memory.retired") == 1
+
+
+def test_obvious_contact_data_requires_explicit_owner_permission(office, operator):
+    with pytest.raises(MemoryError_, match="contact-like"):
+        office.memory.add_approved(operator.id, "company", "Contact", "test@example.test", "operator")
+    rec = office.memory.add_approved(
+        operator.id, "company", "Contact", "test@example.test", "operator", allow_personal_data=True
+    )
+    assert rec.status == "approved"

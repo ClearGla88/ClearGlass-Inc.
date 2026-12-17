@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 STATIONS = {
     "console": ("COMPUTE", True, "Offline deterministic execution only"),
     "intel_cab": ("FILES", True, "Scoped JSON dataset reads and optional private text workspace"),
-    "core": ("MEMORY", True, "Existing memory-vault actions only"),
+    "core": ("MEMORY", True, "Typed, scoped memory with expiry and governed access"),
     "dish": ("WEB", False, "Exact public URL only; operator approval and robots check"),
     "studio": ("IMAGES", False, "Local procedural PNG only; no listing clearance"),
     "workbench": ("TERMINAL", False, "Fixed command only; reviewed local image required"),
@@ -29,6 +29,7 @@ ACTION_STATIONS = {
     "leads.research": "intel_cab",
     "station.file_read": "intel_cab",
     "station.file_write": "intel_cab",
+    "memory.read": "core",
     "memory.write_task": "core",
     "memory.propose_long_term": "core",
     "research.collect": "dish",

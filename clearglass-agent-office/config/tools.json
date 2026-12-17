@@ -60,7 +60,7 @@
      "actions": ["data.export", "data.delete"],
      "description": "Data export and deletion. Both are gated; deletion is critical."},
     {"id": "memory.vault",         "name": "Memory Vault",           "connector": "internal", "external": false, "risk_ceiling": "low",      "secret_ref": null,
-     "actions": ["memory.write_task", "memory.propose_long_term"],
+     "actions": ["memory.read", "memory.write_task", "memory.propose_long_term"],
      "description": "Short-term task memory and proposals to long-term company memory. Promotion needs operator approval."},
     {"id": "messaging.internal",   "name": "Collaboration Floor",    "connector": "internal", "external": false, "risk_ceiling": "low",      "secret_ref": null,
      "actions": ["message.internal"],
