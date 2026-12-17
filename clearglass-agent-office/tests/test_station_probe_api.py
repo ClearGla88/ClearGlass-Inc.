@@ -130,3 +130,4 @@ def test_workbench_http_probe_queues_exact_approval(station_client, monkeypatch)
     approval = client.get(f"/approvals/{task['approval_id']}", headers=VW).json()
     assert approval["status"] == "pending"
     assert approval["action_type"] == "station.terminal_check"
+    assert approval["action"]["params"] == station_adapters.workbench_parameters()

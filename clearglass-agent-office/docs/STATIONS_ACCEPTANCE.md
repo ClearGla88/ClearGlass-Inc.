@@ -44,7 +44,7 @@ cannot change the locked permission model, IP rules or their own approvals.
 | 3 Core / MEMORY | Typed memory and confidence, all-layer expiry at read, owner revise/retire, direct and implicit station gating | Full personal-data classification, owner history UI, verified storage erasure |
 | 4 Dish / WEB | Owner-reviewed HTTPS domains, exact approval, robots, public-IP pinning, no redirects, cache and fetched URL audit | Approved search provider, target network evidence, broader URL/query support, comprehensive hostile-content isolation |
 | 5 Studio / IMAGES | Local procedural PNG, prompt/model/license logging, configurable term denial, structural PNG inspection; listing_eligible=false | Semantic vision, reverse-image provider, actual license review, AI model integration and required labels |
-| 6 Workbench / TERMINAL | Fixed approved container probe, network disabled, resource limits | Reviewed isolated workspace mount, exact argv/cwd/effect approval, one-use or exact session authorization, bounded logs, reliable cleanup and measured cancellation |
+| 6 Workbench / TERMINAL | Fixed approved container probe, exact command/cwd/effect, network disabled, resource limits, polled stop and named cleanup | Reviewed isolated workspace mount, reusable exact session authorization, hard output bounds, actual daemon cleanup and measured cancellation |
 
 Workbench remains last. Arbitrary shell execution, general crawling, unrestricted
 image generation and external provider credentials are not implemented here.
@@ -86,8 +86,10 @@ Counters are persisted per UTC admission day; an in-flight action may exceed the
 This is single-runtime admission control, not a distributed resource scheduler.
 Outstanding: live usage meters, budget controls, action feed and station-scoped
 kill control with measured running-action termination. Existing Approval Desk
-remains the sole approval path. A power-off control currently blocks new
-dispatch; it must not be called a verified instant kill.
+remains the sole approval path. A power-off control blocks new dispatch. The fixed Workbench probe polls its
+Console, Workbench grant, and emergency-stop gates during attached execution,
+then requests cleanup of its uniquely named container. Actual termination time
+and cleanup on the private host are not proved; do not claim instant kill.
 
 ## Acceptance matrix
 
@@ -96,10 +98,10 @@ dispatch; it must not be called a verified instant kill.
 | Console off blocks new governed execution and scheduler dispatch | Automated tests; in-flight termination not established |
 | Dish without grant cannot retrieve | Station gate; live network and target-runtime evidence outstanding |
 | File write outside workspace is blocked and logged | Governed outside-path and symlink/hardlink denial tests; target runtime verification pending |
-| Workbench waits for owner approval | HTTP integration approval-hold test for fixed command; actual Docker execution unverified |
+| Workbench waits for owner approval | HTTP integration approval-hold test binds the command, working directory and effect; actual Docker execution unverified |
 | Expired memory never used | Automated long-term expiry and direct/implicit memory gate tests; live target verification pending |
 | Flagged image cannot become a listing | Configured flagged terms block generation and all artifacts remain listing-ineligible; reverse-image provider and commercial clearance outstanding |
-| Kill switch stops running action within agreed N seconds | Not established; proposed N=2 seconds |
+| Kill switch stops running action within agreed N seconds | Mocked Workbench stop and cleanup request tested; real termination latency not established; proposed N=2 seconds |
 
 The existing CI suite runs in the repository. A passing test involving a mocked
 network or subprocess is evidence of control logic, not live adapter execution.

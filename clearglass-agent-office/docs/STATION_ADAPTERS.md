@@ -34,7 +34,7 @@ agents access. New tools are never provisioned to agents automatically.
 | --- | --- | --- | --- | --- |
 | Dish | station.dish | station.web_read | {"url":"https://www.clearglassinc.com/"} | Existing exact action approval |
 | Studio | station.studio | station.image_generate | {"palette":"blue"} | Existing low-risk policy, or stricter escalation |
-| Workbench | station.workbench | station.terminal_check | {"image":"sha256:<local ID>","command":["python","-I","-c","print('ClearGlass isolated execution verified')"]} | Existing exact action approval |
+| Workbench | station.workbench | station.terminal_check | {"image":"sha256:<local ID>","command":["python","-I","-c","print('ClearGlass isolated execution verified')"],"cwd":"/","expected_effect":"Print the fixed verification string inside the isolated container."} | Existing exact action approval |
 
 Create one mission task per probe with the designated agent, then run through
 Mission Control. Approval is required for the live public read and the fixed
@@ -95,3 +95,9 @@ approval holds; they do not prove a live network or Docker runtime.
 Use the existing private local launcher. There is no new public endpoint,
 deployment target, paid provider or financial connector. An authenticated
 runtime and separately configured adapter are necessary before live probes.
+
+The exact approved Workbench request binds the working directory and expected effect.
+A uniquely named container is created before execution and removed afterward.
+During attached execution the process polls the station and emergency-stop gates.
+Cleanup requests and stop outcomes are audited; mocked tests do not establish
+real daemon termination time. No reusable session approval is supported.
