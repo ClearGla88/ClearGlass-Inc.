@@ -17,7 +17,7 @@ CLEARGLASS: See Through Everything
 | Approval Desk (payload-bound, reason required, append-only history, modify-and-approve) | Runs | `tests/test_approvals.py` |
 | Hash-chained audit ledger with database-level append-only triggers | Runs | `tests/test_audit_ledger.py`, `/ready` |
 | Emergency stop (pause all, cancel open approvals, preserve state, incident record, notify) | Runs | `tests/test_emergency_stop.py` |
-| Grant limits (spend caps, parameter allow-lists, expiry, revocation) | Runs | `tests/test_governance_controls.py`, `tests/test_postgres_schema.py` |
+| Grant limits (spend caps, parameter allow-lists, expiry, revocation; a clone keeps its parent's limits) | Runs | `tests/test_governance_controls.py`, `tests/test_postgres_schema.py` |
 | Risk escalation (sensitive data and irreversible actions are high; any payment is critical) | Runs | `tests/test_governance_controls.py`, control tests |
 | Production deploy needs a passing sandbox test run from the same mission | Runs. The runner executes allow-listed suites in a subprocess; it is **not** a container or network sandbox | `tests/test_governance_controls.py` |
 | Mission pause, resume, cancel; simulation-mode missions cannot act externally or on production | Runs | `tests/test_governance_controls.py`, `tests/test_api.py` |

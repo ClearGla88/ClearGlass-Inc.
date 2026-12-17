@@ -104,6 +104,32 @@ def test_grant_expiry(office, operator):
     assert expired.outcome == "deny" and any("expired" in r for r in expired.reasons)
 
 
+def test_a_clone_keeps_its_parents_limits_and_expiry(office, operator):
+    soon = (office.clock.now() + timedelta(hours=1)).isoformat()
+    _finance_analyst(office, operator, constraints={"spend_limit_cents": 10_000}, expires_at=soon)
+    office.clone_agent("revenue.pricing-analyst", "revenue.pricing-analyst-2", "CG-RV-99", operator)
+    parent, clone = (
+        next(g for g in office.grants(a) if g.domain == "finance")
+        for a in ("revenue.pricing-analyst", "revenue.pricing-analyst-2")
+    )
+    assert (clone.level, clone.constraints, clone.expires_at) == (parent.level, parent.constraints, soon)
+    over = gate(office, "revenue.pricing-analyst-2", "finance.purchase", {"amount_cents": 20_000, **PLANS})
+    assert over.outcome == "deny" and any("spend limit" in r for r in over.reasons)
+    (cloned,) = office.audit.events(event_type="agent.cloned", subject="revenue.pricing-analyst-2")
+    assert cloned["payload"]["limits"]["finance"] == {"constraints": {"spend_limit_cents": 10_000}, "expires_at": soon}
+    office.clock.advance(timedelta(hours=2))
+    expired = gate(office, "revenue.pricing-analyst-2", "finance.purchase", {"amount_cents": 1, **PLANS})
+    assert expired.outcome == "deny" and any("expired" in r for r in expired.reasons)
+
+
+def test_a_clone_keeps_allow_lists_from_config(office, operator):
+    office.clone_agent("growth.social-media", "growth.social-media-2", "CG-GM-98", operator)
+    bad = gate(office, "growth.social-media-2", "content.publish", {"text": "x", "channel": "tiktok"})
+    assert bad.outcome == "deny" and any("allow-list" in r for r in bad.reasons)
+    ok = gate(office, "growth.social-media-2", "content.publish", {"text": "x", "channel": "linkedin"})
+    assert ok.outcome == "approval_required"
+
+
 def test_grant_revocation_and_regrant(office, operator):
     office.revoke_grant("growth.social-media", "social", operator, "Pausing publishing during review.")
     d = gate(office, "growth.social-media", "content.publish", {"text": "x", "channel": "linkedin"})
