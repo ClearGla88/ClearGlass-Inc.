@@ -36,9 +36,7 @@ class MemoryError_(ValueError):
 
 
 class MemoryVault:
-    def __init__(
-        self, store: Store, clock: Clock, ids: IdFactory, audit: AuditFn, gate: GateFn | None = None
-    ) -> None:
+    def __init__(self, store: Store, clock: Clock, ids: IdFactory, audit: AuditFn, gate: GateFn | None = None) -> None:
         self.store = store
         self.clock = clock
         self.ids = ids
