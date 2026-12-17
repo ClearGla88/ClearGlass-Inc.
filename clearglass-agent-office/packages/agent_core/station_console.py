@@ -41,8 +41,7 @@ def telemetry(office: Office) -> dict:
         active = {m.id for m in office.store.list(Mission) if m.status == "active"}
         tasks = office.store.list(Task, lambda task: task.mission_id in active)
         counts = {
-            status: sum(t.status == status for t in tasks)
-            for status in ("pending", "running", "waiting_approval")
+            status: sum(t.status == status for t in tasks) for status in ("pending", "running", "waiting_approval")
         }
         start, end = day.isoformat(), (day + timedelta(days=1)).isoformat()
         return {
