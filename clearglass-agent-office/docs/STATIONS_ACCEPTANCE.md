@@ -1,6 +1,10 @@
 # Stations capability contract
 
 Status: incremental implementation, not full production acceptance.
+
+**Parked by owner decision, 2026-12-17.** Add no new station features, adapters or
+station UI until the owner lifts the park (proposed review: 2027-01-04).
+
 This document records the owner's full station requirements and the distinction
 between merged capabilities, test evidence and remaining work. A green light
 must never be used as a substitute for actual execution evidence.
