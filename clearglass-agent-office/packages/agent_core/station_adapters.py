@@ -7,30 +7,23 @@ import hashlib
 import os
 import re
 import shutil
-import ssl
 import struct
 import subprocess  # noqa: S404 - fixed container argv, no shell
 import time
 import zlib
+from datetime import timedelta
 from html.parser import HTMLParser
-from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
 from agent_core.station_files import read_file, write_file
+from agent_core.station_web import ROBOT, WEB_URL, approved_url, read_public
+from agent_core.util import parse_iso
 
-ORIGIN = "https://www.clearglassinc.com"
-WEB_URL = ORIGIN + "/"
-ROBOT = "ClearGlassStation"
-MAX_BYTES = 262144
+ORIGIN = WEB_URL.rstrip("/")
+DISH_CACHE_KEY = "stations.dish.cache.v1"
 PALETTES = {"blue": (35, 100, 160), "gold": (160, 118, 35), "mono": (70, 70, 70)}
 COMMAND = ["python", "-I", "-c", "print('ClearGlass isolated execution verified')"]
 IMAGE_RE = re.compile(r"sha256:[0-9a-f]{64}")
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 class TextOnly(HTMLParser):
@@ -53,47 +46,78 @@ class TextOnly(HTMLParser):
 
 
 def _read(url: str) -> bytes:
-    if url not in {WEB_URL, ORIGIN + "/robots.txt"}:
-        raise PermissionError("URL not on exact allowlist")
-    opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
-    req = Request(url, headers={"User-Agent": ROBOT, "Accept": "text/html,text/plain"})  # noqa: S310 - fixed HTTPS
-    with opener.open(req, timeout=8) as response:
-        if response.geturl() != url or response.headers.get_content_type() not in {"text/html", "text/plain"}:
-            raise PermissionError("unexpected URL or content type")
-        body = response.read(MAX_BYTES + 1)
-    if len(body) > MAX_BYTES:
-        raise PermissionError("response exceeds limit")
+    return read_public(url)
+
+
+def _fetch(office, url: str, subject: str) -> bytes:
+    office.log("system.office", "system", "station.dish.fetch_requested", subject, {"url": url})
+    try:
+        body = _read(url)
+    except Exception as exc:  # noqa: BLE001 - URL attempt must be recorded, then failure propagates
+        office.log(
+            "system.office", "system", "station.dish.fetch_failed", subject, {"url": url, "error": type(exc).__name__}
+        )
+        raise
+    office.log(
+        "system.office",
+        "system",
+        "station.dish.fetch_succeeded",
+        subject,
+        {"url": url, "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)},
+    )
     return body
 
 
 def web_read(ctx: dict) -> dict:
-    if ctx["params"] != {"url": WEB_URL} or not ctx.get("approved_digest"):
+    params = ctx["params"]
+    if set(params) - {"url", "allow_cache"} or not ctx.get("approved_digest"):
         raise PermissionError("exact approved URL required")
+    if not isinstance(params.get("allow_cache", False), bool):
+        raise PermissionError("allow_cache must be boolean")
+    url, host, _ = approved_url(params.get("url"))
+    office = ctx["office"]
+    subject = ctx.get("task_id") or ctx["approved_digest"][:16]
+    with office.store.lock:
+        cache = office.store.get_state(DISH_CACHE_KEY, {})
+        entry = cache.get(url)
+    if params.get("allow_cache") and entry:
+        try:
+            fresh = parse_iso(entry["retrieved_at"]) + timedelta(minutes=5) > office.clock.now()
+        except (KeyError, TypeError, ValueError):
+            fresh = False
+        if fresh:
+            office.log("system.office", "system", "station.dish.cache_hit", subject, {"url": url})
+            return {
+                "summary": "Cached public page; content is untrusted data",
+                "artifact": {"items": [{**entry, "cached": True}]},
+            }
     parser = RobotFileParser()
     try:
-        parser.parse(_read(ORIGIN + "/robots.txt").decode("utf-8", "replace").splitlines())
-    except HTTPError as exc:
-        # A missing robots file is not interpreted as permission in this pilot.
+        robots = _fetch(office, f"https://{host}/robots.txt", subject).decode("utf-8", "replace")
+        if robots.lstrip().startswith("<"):
+            raise PermissionError("robots policy returned markup")
+        parser.parse(robots.splitlines())
+    except OSError as exc:
         raise PermissionError("robots policy unavailable; retrieval blocked") from exc
-    if not parser.can_fetch(ROBOT, WEB_URL):
+    if not parser.can_fetch(ROBOT, url):
+        office.log("system.office", "system", "station.dish.robots_denied", subject, {"url": url})
         raise PermissionError("robots policy blocks retrieval")
-    body = _read(WEB_URL)
+    body = _fetch(office, url, subject)
     html = TextOnly()
     html.feed(body.decode("utf-8", "replace"))
-    return {
-        "summary": "Public page retrieved; content is untrusted data",
-        "artifact": {
-            "items": [
-                {
-                    "source": WEB_URL,
-                    "retrieved_at": ctx["now"],
-                    "sha256": hashlib.sha256(body).hexdigest(),
-                    "text": " ".join(html.parts)[:4000],
-                    "unverified": True,
-                }
-            ]
-        },
+    item = {
+        "source": url,
+        "retrieved_at": office.clock.iso(),
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "text": " ".join(html.parts)[:4000],
+        "unverified": True,
     }
+    with office.store.lock:
+        cache = office.store.get_state(DISH_CACHE_KEY, {})
+        cache[url] = item
+        latest = sorted(cache, key=lambda key: cache[key]["retrieved_at"], reverse=True)[:64]
+        office.store.set_state(DISH_CACHE_KEY, {key: cache[key] for key in latest})
+    return {"summary": "Public page retrieved; content is untrusted data", "artifact": {"items": [item]}}
 
 
 def _chunk(kind: bytes, payload: bytes) -> bytes:
