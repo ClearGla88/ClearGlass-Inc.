@@ -224,10 +224,13 @@ def workbench_check(ctx: dict) -> dict:
         raise PermissionError("owner approval required")
     if reason := _workbench_stop_reason(ctx):
         raise PermissionError(reason)
+    docker_path = shutil.which("docker")
+    if not docker_path or not os.path.isabs(docker_path):
+        raise PermissionError("absolute local Docker executable required")
     # Create a uniquely named sandbox before starting it; no host mounts or network.
     name = "cg-workbench-" + uuid.uuid4().hex
     argv = [
-        "docker",
+        docker_path,
         "create",
         "--name=" + name,
         "--pull=never",
@@ -259,12 +262,14 @@ def workbench_check(ctx: dict) -> dict:
             argv, capture_output=True, timeout=5, check=False, text=True, env=env
         )
         if created.returncode != 0:
+            returncode = created.returncode
+            stdout, stderr = created.stdout, created.stderr
             raise RuntimeError("isolated container creation failed")
         if reason := _workbench_stop_reason(ctx):
             stop_reason = reason
             raise PermissionError(reason)
         proc = subprocess.Popen(  # noqa: S603 - fixed container argv
-            ["docker", "start", "-a", name],
+            [docker_path, "start", "-a", name],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -293,11 +298,12 @@ def workbench_check(ctx: dict) -> dict:
             proc.kill()
             try:
                 stdout, stderr = proc.communicate(timeout=1)
+                returncode = proc.returncode
             except subprocess.TimeoutExpired:
                 pass
         try:
             cleanup = subprocess.run(  # noqa: S603 - generated sandbox name, fixed argv
-                ["docker", "rm", "-f", name], capture_output=True, timeout=2, check=False, text=True, env=env
+                [docker_path, "rm", "-f", name], capture_output=True, timeout=2, check=False, text=True, env=env
             )
             cleanup_ok = cleanup.returncode == 0
         except (OSError, subprocess.TimeoutExpired):

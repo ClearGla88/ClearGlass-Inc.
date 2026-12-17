@@ -48,6 +48,7 @@ def test_workbench_requires_exact_approval(monkeypatch):
     image = "sha256:" + "a" * 64
     monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", image)
     monkeypatch.setattr(adapters, "workbench_ready", lambda: True)
+    monkeypatch.setattr(adapters.shutil, "which", lambda _: "/usr/bin/docker")
 
     def unexpected(*_args, **_kwargs):
         pytest.fail("no command may run")
@@ -63,6 +64,7 @@ def test_workbench_uses_fixed_isolation_flags(monkeypatch):
     image = "sha256:" + "a" * 64
     monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", image)
     monkeypatch.setattr(adapters, "workbench_ready", lambda: True)
+    monkeypatch.setattr(adapters.shutil, "which", lambda _: "/usr/bin/docker")
     names = []
 
     def fake_run(argv, **kwargs):
@@ -72,21 +74,19 @@ def test_workbench_uses_fixed_isolation_flags(monkeypatch):
             names.append(next(x.split("=", 1)[1] for x in argv if x.startswith("--name=")))
             assert kwargs["timeout"] == 5
         else:
-            assert argv == ["docker", "rm", "-f", names[0]]
+            assert argv == ["/usr/bin/docker", "rm", "-f", names[0]]
             assert kwargs["timeout"] == 2
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     def fake_popen(argv, **_kwargs):
-        assert argv == ["docker", "start", "-a", names[0]]
+        assert argv == ["/usr/bin/docker", "start", "-a", names[0]]
         return SimpleNamespace(
             returncode=0, communicate=lambda **_: ("ClearGlass isolated execution verified\n", ""), poll=lambda: 0
         )
 
     monkeypatch.setattr(adapters.subprocess, "run", fake_run)
     monkeypatch.setattr(adapters.subprocess, "Popen", fake_popen)
-    result = adapters.workbench_check(
-        {"params": adapters.workbench_parameters(), "approved_digest": "approved"}
-    )
+    result = adapters.workbench_check({"params": adapters.workbench_parameters(), "approved_digest": "approved"})
     assert result["artifact"]["passed"] is True
     assert result["artifact"]["cleanup_confirmed"] is True
     assert result["artifact"]["cancellation_verified"] is False
@@ -95,6 +95,7 @@ def test_workbench_uses_fixed_isolation_flags(monkeypatch):
 def test_workbench_stop_requests_container_cleanup(monkeypatch):
     monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", "sha256:" + "a" * 64)
     monkeypatch.setattr(adapters, "workbench_ready", lambda: True)
+    monkeypatch.setattr(adapters.shutil, "which", lambda _: "/usr/bin/docker")
     requests = []
     checks = iter([None, None, None, "workbench: station is not powered"])
     monkeypatch.setattr(adapters, "_workbench_stop_reason", lambda _: next(checks))
@@ -126,7 +127,7 @@ def test_workbench_stop_requests_container_cleanup(monkeypatch):
             {"params": adapters.workbench_parameters(), "approved_digest": "approved", "office": office}
         )
     container = next(x.split("=", 1)[1] for x in requests[0] if x.startswith("--name="))
-    assert requests[-1] == ["docker", "rm", "-f", container]
+    assert requests[-1] == ["/usr/bin/docker", "rm", "-f", container]
     assert events[-1][4]["cleanup_confirmed"] is True
     assert events[-1][4]["stop_reason"] == "workbench: station is not powered"
 

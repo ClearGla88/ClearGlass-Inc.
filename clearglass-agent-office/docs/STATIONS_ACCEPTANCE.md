@@ -44,7 +44,7 @@ cannot change the locked permission model, IP rules or their own approvals.
 | 3 Core / MEMORY | Typed memory and confidence, all-layer expiry at read, owner revise/retire, direct and implicit station gating | Full personal-data classification, owner history UI, verified storage erasure |
 | 4 Dish / WEB | Owner-reviewed HTTPS domains, exact approval, robots, public-IP pinning, no redirects, cache and fetched URL audit | Approved search provider, target network evidence, broader URL/query support, comprehensive hostile-content isolation |
 | 5 Studio / IMAGES | Local procedural PNG, prompt/model/license logging, configurable term denial, structural PNG inspection; listing_eligible=false | Semantic vision, reverse-image provider, actual license review, AI model integration and required labels |
-| 6 Workbench / TERMINAL | Fixed approved container probe, network disabled, resource limits | Reviewed isolated workspace mount, exact argv/cwd/effect approval, one-use or exact session authorization, bounded logs, reliable cleanup and measured cancellation |
+| 6 Workbench / TERMINAL | Fixed approved container probe, exact command/cwd/effect, network disabled, resource limits, polled stop and named cleanup | Reviewed isolated workspace mount, reusable exact session authorization, hard output bounds, actual daemon cleanup and measured cancellation |
 
 Workbench remains last. Arbitrary shell execution, general crawling, unrestricted
 image generation and external provider credentials are not implemented here.
