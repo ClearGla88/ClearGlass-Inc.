@@ -43,3 +43,30 @@ def test_unmetered_provider_denied(office, operator):
     set_status(office, operator, "powered", "Local offline pilot")
     office.provider = object()
     assert "unmetered" in blocked_reason(office)
+
+def test_console_telemetry_counts_active_tasks_and_today_events(office, operator):
+    from datetime import timedelta
+
+    from agent_core.station_capabilities import inventory
+
+    m = office.create_mission(mission([draft("a")]), created_by=operator.id)
+    console = next(s for s in inventory(office)["stations"] if s["id"] == "console")
+    assert console["telemetry"]["pending_tasks"] == 1
+    assert console["telemetry"]["completed_actions_today"] == 0
+    set_status(office, operator, "powered", "Local offline pilot")
+    assert office.run_mission(m.id)["completed"] == 1
+    console = next(s for s in inventory(office)["stations"] if s["id"] == "console")
+    assert console["telemetry"]["pending_tasks"] == 0
+    assert console["telemetry"]["running_tasks"] == 0
+    assert console["telemetry"]["completed_actions_today"] == 1
+    office.clock.advance(timedelta(days=1))
+    console = next(s for s in inventory(office)["stations"] if s["id"] == "console")
+    assert console["telemetry"]["completed_actions_today"] == 0
+
+
+def test_console_telemetry_unavailable_with_pilot_disabled(office, monkeypatch):
+    from agent_core.station_capabilities import inventory
+
+    monkeypatch.delenv("OFFICE_STATIONS_PILOT")
+    console = next(s for s in inventory(office)["stations"] if s["id"] == "console")
+    assert console["telemetry"] is None

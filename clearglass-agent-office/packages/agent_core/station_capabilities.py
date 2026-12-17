@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from agent_core.approvals import ApprovalError
 from agent_core.station_adapters import workbench_ready
-from agent_core.station_console import STATES, enabled, snapshot
+from agent_core.station_console import STATES, enabled, snapshot, telemetry
 
 if TYPE_CHECKING:
     from agent_core.approvals import Principal
@@ -101,6 +101,7 @@ def inventory(office: Office) -> dict:
                 "note": note,
                 "grants": item.get("grants", []) if name != "console" else ["default"],
                 "usage": None,
+                "telemetry": telemetry(office) if name == "console" and enabled() else None,
                 "cancellation_verified": False,
             }
         )

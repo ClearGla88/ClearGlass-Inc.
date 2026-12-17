@@ -15,6 +15,7 @@ export type Station = {
   note: string;
   grants: string[];
   usage: number | null;
+  telemetry?: { utc_date: string; pending_tasks: number; running_tasks: number; waiting_approval_tasks: number; completed_actions_today: number; failed_actions_today: number; verification_failures_today: number } | null;
   cancellation_verified: boolean;
 };
 export type Inventory = { enabled: boolean; stations: Station[] };
@@ -51,7 +52,16 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
         <h2 className="text-lg font-semibold">{station.capability} controls</h2>
         <p className="text-sm">{station.note}</p>
         {station.probe_required && <p className="text-xs text-faint">Latest probe: {station.probe_last_event ?? "not recorded"} · {station.probe_verified ? "Passed" : "Not verified"}</p>}
-        <p className="text-xs text-faint">Usage: unknown · In-flight cancellation: unverified</p>
+        {station.telemetry && <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
+          <p>Pending tasks: <strong>{station.telemetry.pending_tasks}</strong></p>
+          <p>Running tasks: <strong>{station.telemetry.running_tasks}</strong></p>
+          <p>Awaiting approval: <strong>{station.telemetry.waiting_approval_tasks}</strong></p>
+          <p>Completed actions today: <strong>{station.telemetry.completed_actions_today}</strong></p>
+          <p>Failed actions today: <strong>{station.telemetry.failed_actions_today}</strong></p>
+          <p>Verification failures: <strong>{station.telemetry.verification_failures_today}</strong></p>
+          <p className="col-span-full text-xs text-faint">Office-wide recorded activity · {station.telemetry.utc_date} UTC · Pending includes tasks waiting for dependencies.</p>
+        </div>}
+        <p className="text-xs text-faint">Token/CPU usage and cost: unknown · In-flight cancellation: unverified</p>
         <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>
         <label className="block text-sm">Owner reason
           <input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 block w-full rounded border border-line bg-transparent p-2" />

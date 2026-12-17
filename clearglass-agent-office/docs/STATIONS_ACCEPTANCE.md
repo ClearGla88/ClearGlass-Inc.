@@ -74,8 +74,11 @@ Existing: Stations page, six records, power and grant controls, probe submission
 for Dish/Studio/Workbench, actual mission/task/approval receipts and last probe
 evidence.
 
-Outstanding: physical office map buildings and activity-derived data lines;
-live usage meters, queue and budget panels; action feed and station-scoped
+Physical office map buildings and activity-derived data lines were merged in PR #89.
+The Console now exposes recorded pending/running/awaiting-approval task counts for active missions,
+and office-wide completed/failed/verification-failed audit counts for the current UTC day.
+These are recorded activity counts, not real-time process measurements, compute budgets or costs.
+Outstanding: live usage meters, budget controls, action feed and station-scoped
 kill control with measured running-action termination. Existing Approval Desk
 remains the sole approval path. A power-off control currently blocks new
 dispatch; it must not be called a verified instant kill.
