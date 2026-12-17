@@ -4,7 +4,7 @@ Every rule the Burlington plan relies on, quoted word for word from the primary 
 
 - **Retrieved:** 2026-11-21, by HTTPS GET from the research sandbox. The CRTC site refused automated requests, so the CASL rows quote the statute on laws-lois.justice.gc.ca instead.
 - **Re-check:** before any decision that rests on a row. Google edits these pages without notice.
-- **Not legal advice.** Rows F17 to F20 quote the Act, and F21 quotes the CRTC's regulation. Whether a particular message is a commercial electronic message, and which consent basis applies, is `[LEGAL REVIEW]`.
+- **Not legal advice.** Rows F17 to F20 quote the Act, F21 quotes the CRTC's regulation, and F22 quotes the CRTC's published interpretation. Whether a particular message is a commercial electronic message, and which consent basis applies, is `[LEGAL REVIEW]`.
 
 ## Google Business Profile
 
@@ -43,5 +43,6 @@ Source for all rows: [Justice Laws, full text](https://laws-lois.justice.gc.ca/e
 | F19 | s. 10(10)(e) | "an inquiry or application, within the six-month period immediately before the day on which the message was sent" | Someone who only inquired can be emailed for six months from the inquiry. |
 | F20 | s. 11(2) and 11(3) | The unsubscribe address or page must be "valid for a minimum of 60 days after the message has been sent"; requests take effect "without delay, and in any event no later than 10 business days after the indication has been sent" | Every commercial email carries a working unsubscribe that lasts 60 days. Opt-outs are honoured within 10 business days and logged. |
 | F21 | Electronic Commerce Protection Regulations (CRTC), SOR/2012-36, s. 2(1)(d) ([text](https://laws-lois.justice.gc.ca/eng/regulations/SOR-2012-36/FullText.html)) | A commercial electronic message must set out "the mailing address, and either a telephone number providing access to an agent or a voice messaging system, an email address or a web address" of the sender | Every outreach email carries a mailing address. If the business runs from home, set up a separate mailing address (a box or mail service) before outreach starts, so the home address isn't sent out. Whether a given box qualifies: `[LEGAL REVIEW]`. That address is for email identification only; a Business Profile still can't use an unstaffed address (F3). |
+| F22 | Compliance and Enforcement Information Bulletin CRTC 2012-548 ([text](https://crtc.gc.ca/eng/archive/2012/2012-548.htm)) | "mailing address" consists of the sender's valid, current street (or civic) address, postal box address, rural route address, or general delivery address | A post office box meets the mailing-address requirement, so outreach doesn't have to expose a home address. Read from a search-result excerpt on 2026-11-29, because crtc.gc.ca refuses automated requests. Confirm on the page before relying on it. |
 
 CLEARGLASS: See Through Everything

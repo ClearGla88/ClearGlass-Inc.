@@ -13,13 +13,24 @@ Evidence for every claim below: `burlington-exposure/audits/2026-11-21-live.md`,
 5. **No Business Profile is on record.** No profile, analytics or social export exists, so every performance number in the plan is still null. That's correct: nothing has been measured yet.
 6. **This repository's rebuilt homepage has no Burlington signal.** Its structured data carries only the name "ClearGlass Inc.": no phone, email, address or service area. Its text never mentions Burlington. The live homepage lists Burlington in its service area and mentions it 6 times. If this rebuild is ever published as it stands, the homepage's local signal goes away. Supply the locality and service area through `website/site_config.py` before that happens.
 
+## Decisions recorded 2026-12-11
+
+Recorded in `MISSION_OBJECTIVES.json` under `owner_decisions`.
+
+| Question | Owner's answer | What it means now |
+|---|---|---|
+| In-person contact (F1) | Yes, at client sites during set hours | Eligible as a service-area business. Profile draft: `BURLINGTON_GBP_PROFILE_DRAFT.md`. |
+| Business name (F5) | ClearGlass Inc. | This repository's structured data now uses it everywhere (the Side Store sub-brand is separate). The live homepage still says "ClearGlass Inc" until the publishing repository is fixed. |
+| Public email | Keep iCloud for now | clearglassinc.com had no MX record on 2026-11-29. On 2026-12-17 its MX records pointed to Cloudflare Email Routing, so a domain address can now receive forwarded mail. Sending as that address still needs Microsoft 365, which the SPF record names (`CLEARGLASSINC_EMAIL_SETUP.md`). |
+| Publishing repository | Connect the account that owns it | `www.clearglassinc.com` is a CNAME to `clearglassinc.github.io`. This repository deploys to `cleargla88.github.io/ClearGlass-Inc./`, not the domain. The live site has not changed since 2026-10-28. |
+
 ## Actions
 
 | # | Action | Time | Unblocks |
 |---|---|---|---|
-| 1 | Name the repository and branch that publish www.clearglassinc.com. Check Settings, then Pages, in each candidate repository. A canonical tag on `/procurement-legal-tech.html` points to `clearglassinc.github.io`, so start there. `[CONFIRM]` | 5 min | All site work |
-| 2 | Decide on Business Profile eligibility: do you meet clients in person during stated hours (F1)? **Yes:** create or claim a service-area profile with the address hidden (F2), named exactly as on the website (F5), serving Burlington, Halton and Hamilton (F4), with only the services you actually deliver. **No:** drop the geo-grid objective and compete in organic results. Write the decision and the reason into `MISSION_OBJECTIVES.json`. `[DECISION REQUIRED]` | 10 min to decide; verification is Google's timeline | Geo-grid, reviews, citations |
-| 3 | Pick one business name ("ClearGlass Inc." is used 82 of 88 times) and one business email on clearglassinc.com, then fix the live homepage's structured data in the publishing repository. | 10 min | Name and email consistency |
+| 1 | **In progress.** Sign in to GitHub as the account that owns `clearglassinc.github.io`, connect it at https://claude.ai/connect-github, and install the Claude GitHub App on the repository that serves the site. Then ask an agent to attach it; the likely name is `ClearGlassInc.github.io` `[CONFIRM]`. | 10 min | All site work |
+| 2 | **Decided: eligible (2026-12-11).** Create the service-area profile at business.google.com from `BURLINGTON_GBP_PROFILE_DRAFT.md`, then complete Google's verification. | 20 min plus Google's verification time | Geo-grid, reviews, citations |
+| 3 | **Name decided: ClearGlass Inc. Email: iCloud for now (2026-12-11).** Once the publishing repository is attached, change the live homepage's structured data name from "ClearGlass Inc" to "ClearGlass Inc.". Before outreach, get a mailing address that isn't your home; a post office box qualifies (F22). | 10 min plus the box rental | Name consistency, CASL-compliant outreach |
 | 4 | Export the baselines into a private folder (not this public repository): GA4 sessions by city and landing page for the last 90 days, and Search Console queries and pages for the last 3 months. An agent turns them into `baseline_metrics.json` values with evidence references. | 20 min | Every relative target |
 | 5 | Approve the keyword set and one grid (`geo_grid_baseline.json`, `proposed_grids`), choose a licensed rank tracker, and run the first export. If the profile's location is your home, keep that grid and its runs outside this repository. | 30 min plus vendor setup | Geo-grid baseline |
 | 6 | Approve the Burlington page brief: services sold, proof you can show, contact, URL. An agent then builds it in the publishing repository, with an instant meta refresh from `/seo-authority-hub.html` (F15). | 15 min review | The largest on-site lever |
