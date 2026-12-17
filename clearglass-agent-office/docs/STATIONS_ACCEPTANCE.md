@@ -43,7 +43,7 @@ cannot change the locked permission model, IP rules or their own approvals.
 | 2 Intel Cab / FILES | Scoped dataset reads plus bounded private text files, owner read-only/read-write grants, per-agent namespace and version snapshots | Verified target workspace, nested paths, owner history browser/restore, approved deletion |
 | 3 Core / MEMORY | Typed memory and confidence, all-layer expiry at read, owner revise/retire, direct and implicit station gating | Full personal-data classification, owner history UI, verified storage erasure |
 | 4 Dish / WEB | Owner-reviewed HTTPS domains, exact approval, robots, public-IP pinning, no redirects, cache and fetched URL audit | Approved search provider, target network evidence, broader URL/query support, comprehensive hostile-content isolation |
-| 5 Studio / IMAGES | Local original procedural PNG and listing_eligible=false | Image analysis, governed model/prompt/license records, banned terms and reverse-image checks, required AI labels, owner commercial clearance |
+| 5 Studio / IMAGES | Local procedural PNG, prompt/model/license logging, configurable term denial, structural PNG inspection; listing_eligible=false | Semantic vision, reverse-image provider, actual license review, AI model integration and required labels |
 | 6 Workbench / TERMINAL | Fixed approved container probe, network disabled, resource limits | Reviewed isolated workspace mount, exact argv/cwd/effect approval, one-use or exact session authorization, bounded logs, reliable cleanup and measured cancellation |
 
 Workbench remains last. Arbitrary shell execution, general crawling, unrestricted
@@ -98,7 +98,7 @@ dispatch; it must not be called a verified instant kill.
 | File write outside workspace is blocked and logged | Governed outside-path and symlink/hardlink denial tests; target runtime verification pending |
 | Workbench waits for owner approval | HTTP integration approval-hold test for fixed command; actual Docker execution unverified |
 | Expired memory never used | Automated long-term expiry and direct/implicit memory gate tests; live target verification pending |
-| Flagged image cannot become a listing | All procedural PNGs are ineligible; full IP/reverse-image pipeline outstanding |
+| Flagged image cannot become a listing | Configured flagged terms block generation and all artifacts remain listing-ineligible; reverse-image provider and commercial clearance outstanding |
 | Kill switch stops running action within agreed N seconds | Not established; proposed N=2 seconds |
 
 The existing CI suite runs in the repository. A passing test involving a mocked
