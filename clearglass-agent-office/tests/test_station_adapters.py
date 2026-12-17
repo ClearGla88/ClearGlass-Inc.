@@ -30,8 +30,8 @@ def test_dish_denies_unapproved_or_arbitrary_url(monkeypatch):
             adapters.web_read({"params": params, "approved_digest": approval})
 
 
-def test_dish_respects_robots_and_marks_content_untrusted(monkeypatch):
-    ctx = {"params": {"url": adapters.WEB_URL}, "approved_digest": "approved", "now": "test"}
+def test_dish_respects_robots_and_marks_content_untrusted(monkeypatch, office):
+    ctx = {"params": {"url": adapters.WEB_URL}, "approved_digest": "approved", "office": office}
     monkeypatch.setattr(adapters, "_read", lambda _url: b"User-agent: *\nDisallow: /")
     with pytest.raises(PermissionError, match="robots"):
         adapters.web_read(ctx)
@@ -100,3 +100,54 @@ def test_studio_governed_probe_turns_healthy_only_after_execution(office, operat
 def test_new_actions_deny_when_pilot_disabled(office, monkeypatch):
     monkeypatch.delenv("OFFICE_STATIONS_PILOT", raising=False)
     assert capability_block(office, "growth.content-writer", "station.image_generate")
+
+
+def test_dish_reviewed_domains_cache_and_url_audit(monkeypatch, office):
+    monkeypatch.setenv("OFFICE_DISH_ALLOWED_DOMAINS", "example.org")
+    monkeypatch.setenv("OFFICE_DISH_TERMS_DOMAINS", "example.org")
+    urls = []
+
+    def read(url):
+        urls.append(url)
+        return b"User-agent: *\nAllow: /" if url.endswith("robots.txt") else b"<p>Example</p>"
+
+    monkeypatch.setattr(adapters, "_read", read)
+    ctx = {
+        "params": {"url": "https://example.org/about", "allow_cache": True},
+        "approved_digest": "approved",
+        "office": office,
+    }
+    assert adapters.web_read(ctx)["artifact"]["items"][0]["source"] == "https://example.org/about"
+    assert urls == ["https://example.org/robots.txt", "https://example.org/about"]
+    assert office.audit.count("station.dish.fetch_succeeded") == 2
+    assert adapters.web_read(ctx)["artifact"]["items"][0]["cached"] is True
+    assert urls == ["https://example.org/robots.txt", "https://example.org/about"]
+    assert office.audit.count("station.dish.cache_hit") == 1
+    monkeypatch.setenv("OFFICE_DISH_DENIED_DOMAINS", "example.org")
+    with pytest.raises(PermissionError, match="denied"):
+        adapters.web_read(ctx)
+
+
+def test_dish_dns_rejects_nonpublic_addresses(monkeypatch):
+    from agent_core import station_web
+
+    monkeypatch.setattr(
+        station_web.socket, "getaddrinfo", lambda *_args, **_kwargs: [(2, 1, 6, "", ("127.0.0.1", 443))]
+    )
+    with pytest.raises(PermissionError, match="non-public"):
+        station_web.public_addresses("example.org")
+
+
+def test_dish_denies_fetch_without_station_grant(office, operator, monkeypatch):
+    monkeypatch.setenv("OFFICE_STATIONS_PILOT", "1")
+    monkeypatch.setenv("OFFICE_DISH_PUBLIC_READ", "1")
+    set_status(office, operator, "powered", "Enable offline compute")
+    configure(office, operator, "dish", "powered", "Enable reviewed web reading")
+    monkeypatch.setattr(adapters, "_read", lambda _url: pytest.fail("network before station grant"))
+    result = office.perform(
+        ActionRequest(
+            agent_id="revenue.lead-research", action_type="station.web_read", params={"url": adapters.WEB_URL}
+        )
+    )
+    assert result.status == "denied"
+    assert "no station grant" in result.error

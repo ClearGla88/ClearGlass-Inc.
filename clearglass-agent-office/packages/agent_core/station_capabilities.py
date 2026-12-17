@@ -21,7 +21,7 @@ STATIONS = {
     "console": ("COMPUTE", True, "Offline deterministic execution only"),
     "intel_cab": ("FILES", True, "Scoped JSON dataset reads and optional private text workspace"),
     "core": ("MEMORY", True, "Typed, scoped memory with expiry and governed access"),
-    "dish": ("WEB", False, "Exact public URL only; operator approval and robots check"),
+    "dish": ("WEB", False, "Owner-reviewed HTTPS domains; exact approval, robots, cache and URL audit"),
     "studio": ("IMAGES", False, "Local procedural PNG only; no listing clearance"),
     "workbench": ("TERMINAL", False, "Fixed command only; reviewed local image required"),
 }
@@ -81,6 +81,11 @@ def inventory(office: Office) -> dict:
                 if probe
                 and event["payload"].get("action_type") == probe
                 and event["seq"] > item.get("activation_seq", 0)
+                and not (
+                    name == "dish"
+                    and event["event_type"] == "action.executed"
+                    and str(event["payload"].get("summary", "")).startswith("Cached")
+                )
             ),
             None,
         )

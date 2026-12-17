@@ -41,11 +41,16 @@ Mission Control. Approval is required for the live public read and the fixed
 terminal command. The underlying action policy, grant, station grant, and
 current power state must all permit the action.
 
-Dish: only the company root page, robots.txt checked first; no redirects,
-proxies, credentials, customer data, arbitrary search, or publishing. Text
-is explicitly untrusted, with source URL, retrieval timestamp and content hash.
-Network behavior is unverified on the target device. No general SSRF-safe
-crawler, caching or public search adapter is claimed.
+Dish: the default remains the company domain. Owner-reviewed exact domains may be
+configured using OFFICE_DISH_ALLOWED_DOMAINS and OFFICE_DISH_TERMS_DOMAINS;
+OFFICE_DISH_DENIED_DOMAINS overrides them. The adapter allows canonical HTTPS
+paths without query parameters, checks robots.txt, resolves only public IPs and
+pins the numeric IP while verifying TLS for the approved hostname. No redirects,
+proxies, credentials, arbitrary search or publishing. Each URL attempt/outcome is
+audited. A bounded five-minute cache may be explicitly requested in an approved
+payload with allow_cache=true; fixed probes always retrieve fresh data. Text is
+untrusted with source, timestamp and hash. No private host network validation or
+comprehensive egress sandbox is claimed; owner terms review is still required.
 
 Studio: generates a real 128x128 original geometric PNG in memory with a hash,
 preset provenance and a hard listing_eligible=false marker. No external model,
