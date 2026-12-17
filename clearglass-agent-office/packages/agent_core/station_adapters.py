@@ -17,6 +17,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
+from agent_core.station_files import read_file, write_file
+
 ORIGIN = "https://www.clearglassinc.com"
 WEB_URL = ORIGIN + "/"
 ROBOT = "ClearGlassStation"
@@ -185,6 +187,8 @@ def workbench_check(ctx: dict) -> dict:
 
 
 HANDLERS = {
+    "station.file_read": read_file,
+    "station.file_write": write_file,
     "station.web_read": web_read,
     "station.image_generate": studio_generate,
     "station.terminal_check": workbench_check,

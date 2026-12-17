@@ -17,6 +17,7 @@ export type Station = {
   usage: number | null;
   telemetry?: { utc_date: string; pending_tasks: number; running_tasks: number; waiting_approval_tasks: number; completed_actions_today: number; failed_actions_today: number; verification_failures_today: number } | null;
   budget?: { utc_date?: string; admitted_jobs?: number; daily_job_limit?: number; active_slots?: number; concurrency_limit?: number; thread_cpu_ns?: number; thread_cpu_limit_minutes?: number; blocked_reason?: string | null } | null;
+  intel_modes?: Record<string, "read_only" | "read_write"> | null;
   cancellation_verified: boolean;
 };
 export type Inventory = { enabled: boolean; stations: Station[] };
@@ -30,6 +31,7 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
   const [selected, setSelected] = useState(data.stations.some(s => s.id === initialStation) ? initialStation! : "console");
   const [reason, setReason] = useState("");
   const [agent, setAgent] = useState("");
+  const [intelMode, setIntelMode] = useState<"read_only" | "read_write">("read_only");
   const [receipt, setReceipt] = useState<ProbeReceipt | null>(null);
   const { pending, error, run } = useAction();
   const station = data.stations.find((s) => s.id === selected);
@@ -86,8 +88,14 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
+          {selected === "intel_cab" && <label className="block text-sm">Workspace access mode
+            <select value={intelMode} onChange={(e) => setIntelMode(e.target.value as "read_only" | "read_write")} className="mt-1 block w-full rounded border border-line bg-bg p-2">
+              <option value="read_only">Read only</option><option value="read_write">Read and versioned write</option>
+            </select>
+            <p className="text-xs text-faint">Current mode: {station.intel_modes?.[agent] ?? (station.grants.includes(agent) ? "read_only" : "none")}. Scope is the agent’s own workspace.</p>
+          </label>}
           <div className="flex gap-2">
-            <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason }))}>Grant</Button>
+            <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason, ...(selected === "intel_cab" ? { mode: intelMode } : {}) }))}>Grant</Button>
             <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
           </div>
         </>}

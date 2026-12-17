@@ -34,6 +34,8 @@
     "bind_to_payload": true
   },
   "actions": {
+    "station.file_read": {"domain":"docs","level":"read","tier":"low","verify":"artifact"},
+    "station.file_write": {"domain":"docs","level":"write","tier":"medium","verify":"artifact"},
     "station.web_read": {"domain":"research","level":"read","tier":"high","verify":"citations","external":true},
     "station.image_generate": {"domain":"content","level":"propose","tier":"low","verify":"artifact"},
     "station.terminal_check": {"domain":"tests","level":"execute","tier":"high","verify":"artifact"},
