@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC, timedelta
 from typing import TYPE_CHECKING
 
 from agent_core.approvals import ApprovalError
+from agent_core.models import Mission, Task
 from agent_core.providers import OfflineProvider
 
 if TYPE_CHECKING:
@@ -30,6 +32,27 @@ def snapshot(office: Office) -> dict:
         "provider_metered": False,
         "running_action_cancellation_verified": False,
     }
+
+
+def telemetry(office: Office) -> dict:
+    """Recorded single-runtime activity, not token, CPU, cost or cancellation metering."""
+    day = office.clock.now().astimezone(UTC).date()
+    with office.store.lock:
+        active = {m.id for m in office.store.list(Mission) if m.status == "active"}
+        tasks = office.store.list(Task, lambda task: task.mission_id in active)
+        counts = {
+            status: sum(t.status == status for t in tasks) for status in ("pending", "running", "waiting_approval")
+        }
+        start, end = day.isoformat(), (day + timedelta(days=1)).isoformat()
+        return {
+            "utc_date": start,
+            "pending_tasks": counts["pending"],
+            "running_tasks": counts["running"],
+            "waiting_approval_tasks": counts["waiting_approval"],
+            "completed_actions_today": office.audit.count("action.executed", since=start, before=end),
+            "failed_actions_today": office.audit.count("action.failed", since=start, before=end),
+            "verification_failures_today": office.audit.count("verification.failed", since=start, before=end),
+        }
 
 
 def blocked_reason(office: Office) -> str | None:

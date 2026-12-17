@@ -177,13 +177,21 @@ class AuditLedger:
             cols = [d[0] for d in cur.description]
             return [self._decode(dict(zip(cols, r, strict=True))) for r in cur.fetchall()]
 
-    def count(self, event_type: str | None = None) -> int:
+    def count(self, event_type: str | None = None, *, since: str | None = None, before: str | None = None) -> int:
+        """Count recorded events, optionally in a half-open ISO UTC interval."""
+        clauses, args = [], []
+        if event_type:
+            clauses.append("event_type = ?")
+            args.append(event_type)
+        if since is not None:
+            clauses.append("ts >= ?")
+            args.append(since)
+        if before is not None:
+            clauses.append("ts < ?")
+            args.append(before)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
-            if event_type:
-                return self._conn.execute(
-                    "SELECT COUNT(*) FROM audit_events WHERE event_type = ?", (event_type,)
-                ).fetchone()[0]
-            return self._conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+            return self._conn.execute(f"SELECT COUNT(*) FROM audit_events{where}", args).fetchone()[0]
 
     def head(self) -> str:
         with self._lock:
