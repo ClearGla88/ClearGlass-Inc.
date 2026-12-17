@@ -16,6 +16,7 @@ export type Station = {
   grants: string[];
   usage: number | null;
   telemetry?: { utc_date: string; pending_tasks: number; running_tasks: number; waiting_approval_tasks: number; completed_actions_today: number; failed_actions_today: number; verification_failures_today: number } | null;
+  budget?: { utc_date?: string; admitted_jobs?: number; daily_job_limit?: number; active_slots?: number; concurrency_limit?: number; thread_cpu_ns?: number; thread_cpu_limit_minutes?: number; blocked_reason?: string | null } | null;
   cancellation_verified: boolean;
 };
 export type Inventory = { enabled: boolean; stations: Station[] };
@@ -61,7 +62,14 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
           <p>Verification failures: <strong>{station.telemetry.verification_failures_today}</strong></p>
           <p className="col-span-full text-xs text-faint">Office-wide recorded activity · {station.telemetry.utc_date} UTC · Pending includes tasks waiting for dependencies.</p>
         </div>}
-        <p className="text-xs text-faint">Token/CPU usage and cost: unknown · In-flight cancellation: unverified</p>
+        {station.budget && <div className="grid grid-cols-2 gap-2 text-sm">
+          <p>Daily admissions: <strong>{station.budget.admitted_jobs ?? "unknown"} / {station.budget.daily_job_limit ?? "unknown"}</strong></p>
+          <p>Execution slots: <strong>{station.budget.active_slots ?? "unknown"} / {station.budget.concurrency_limit ?? "unknown"}</strong></p>
+          <p>Measured thread CPU: <strong>{station.budget.thread_cpu_ns == null ? "unknown" : (station.budget.thread_cpu_ns / 60000000000).toFixed(3)} / {station.budget.thread_cpu_limit_minutes ?? "unknown"} min</strong></p>
+          {station.budget.blocked_reason && <p role="status" className="col-span-full text-warn">{station.budget.blocked_reason}</p>}
+          <p className="col-span-full text-xs text-faint">Offline, single-runtime admission limits. Thread CPU excludes child processes; already running work may finish. Owner upgrades use host configuration.</p>
+        </div>}
+        <p className="text-xs text-faint">Token usage and infrastructure cost: unknown · In-flight cancellation: unverified</p>
         <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>
         <label className="block text-sm">Owner reason
           <input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 block w-full rounded border border-line bg-transparent p-2" />

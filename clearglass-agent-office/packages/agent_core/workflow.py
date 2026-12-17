@@ -25,7 +25,6 @@ from typing import TYPE_CHECKING, Any
 
 from agent_core.models import TERMINAL_TASK_STATUSES, Agent, Mission, Task, Workflow
 from agent_core.providers import OfflineProvider
-from agent_core.station_console import blocked_reason
 from policy_engine.engine import ActionRequest
 
 if TYPE_CHECKING:
@@ -196,7 +195,7 @@ class WorkflowEngine:
         if auto and wf is None:
             return {"ran": 0}  # a newly submitted mission is not fully persisted yet
         for _ in range(max_rounds):
-            if o.halted or blocked_reason(o) or (max_tasks is not None and ran >= max_tasks):
+            if o.halted or o.executor.console_budget.scheduler_block() or (max_tasks is not None and ran >= max_tasks):
                 break
             mission = o.store.get(Mission, wf.mission_id) if wf else None
             if mission is not None and mission.status != "active":
@@ -218,7 +217,11 @@ class WorkflowEngine:
             ready.sort(key=lambda t: (t.wave, t.id))
             previous_ran = ran
             for task in ready:
-                if o.halted or blocked_reason(o) or (max_tasks is not None and ran >= max_tasks):
+                if (
+                    o.halted
+                    or o.executor.console_budget.scheduler_block()
+                    or (max_tasks is not None and ran >= max_tasks)
+                ):
                     break
                 tool_id = None
                 if auto:
@@ -301,6 +304,10 @@ class WorkflowEngine:
             task.output = {"governance": governance}
             task = self._settle(task, agent, "waiting_approval")
             o.after_task_held(task, result.approval)
+        elif result.status == "paused":
+            task.attempts -= 1  # admission did not consume an attempt or approval
+            task.output = {"governance": governance}
+            task = self._settle(task, agent, "pending", error=result.error)
         elif result.status == "denied":
             task.output = {"governance": governance}
             task = self._settle(task, agent, "failed", error=f"denied: {result.error}")

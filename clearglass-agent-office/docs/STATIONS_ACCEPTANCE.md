@@ -39,7 +39,7 @@ cannot change the locked permission model, IP rules or their own approvals.
 
 | Station | Existing implementation | Required next work |
 | --- | --- | --- |
-| 1 Console / COMPUTE | Offline compute gate, scheduler pause and dispatch recheck | Atomic daily token and CPU budget, concurrency, queue depth, per-job cost, upgrade controls, owner alert |
+| 1 Console / COMPUTE | Offline compute gate, scheduler pause, atomic single-runtime admission count/slots, measured Python thread CPU threshold and owner notification | Provider token budget, subprocess/distributed CPU enforcement, reliable cancellation, actual infrastructure cost |
 | 2 Intel Cab / FILES | Existing scoped dataset reads and station grant | Configured workspace, read/write/none scopes, symlink/race-safe confinement, versioned writes and recoverable history, approved deletion |
 | 3 Core / MEMORY | Existing memory-vault actions and station grant | Typed fact/lesson/decision/preference records, provenance, confidence, expiry at read, owner view/edit/delete, explicit sensitive-data policy |
 | 4 Dish / WEB | Fixed company homepage read, exact approval, robots check, hash/source metadata | Approved search provider, domain allow/deny, verified terms, DNS and redirect controls, cache and URL audit, hostile-content isolation |
@@ -77,7 +77,13 @@ evidence.
 Physical office map buildings and activity-derived data lines were merged in PR #89.
 The Console now exposes recorded pending/running/awaiting-approval task counts for active missions,
 and office-wide completed/failed/verification-failed audit counts for the current UTC day.
-These are recorded activity counts, not real-time process measurements, compute budgets or costs.
+These are recorded activity counts. The offline pilot also exposes conservative daily admission and
+concurrency limits and measured executing-thread CPU time; the threshold blocks new work, not work
+already running. Child process CPU, provider tokens, and infrastructure costs are not measured.
+Host owner settings: OFFICE_CONSOLE_DAILY_JOBS (default 1000), OFFICE_CONSOLE_CONCURRENCY
+(default 1), OFFICE_CONSOLE_THREAD_CPU_MINUTES (default 60). Zero daily limits pause admissions.
+Counters are persisted per UTC admission day; an in-flight action may exceed the CPU threshold.
+This is single-runtime admission control, not a distributed resource scheduler.
 Outstanding: live usage meters, budget controls, action feed and station-scoped
 kill control with measured running-action termination. Existing Approval Desk
 remains the sole approval path. A power-off control currently blocks new
