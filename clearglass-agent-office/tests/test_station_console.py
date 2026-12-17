@@ -44,6 +44,7 @@ def test_unmetered_provider_denied(office, operator):
     office.provider = object()
     assert "unmetered" in blocked_reason(office)
 
+
 def test_console_telemetry_counts_active_tasks_and_today_events(office, operator):
     from datetime import timedelta
 
