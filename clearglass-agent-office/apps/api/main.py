@@ -56,6 +56,10 @@ class ReasonBody(Body):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class StationGrantBody(ReasonBody):
+    mode: Literal["read_only", "read_write"] = "read_only"
+
+
 class StationProbeBody(Body):
     agent_id: str = Field(pattern=r"^[a-z]+\.[a-z0-9-]{2,40}$")
     reason: str = Field(min_length=8, max_length=2000)
@@ -690,11 +694,11 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
 
     @app.post("/stations/{station}/grants/{agent_id}/{allow}", tags=["stations"])
     def station_grant(
-        station: str, agent_id: str, allow: bool, body: ReasonBody, request: Request, p: Principal = Operator
+        station: str, agent_id: str, allow: bool, body: StationGrantBody, request: Request, p: Principal = Operator
     ) -> dict[str, Any]:
         from agent_core.station_capabilities import grant
 
-        return grant(_office(request), p, station, agent_id, allow, body.reason)
+        return grant(_office(request), p, station, agent_id, allow, body.reason, body.mode)
 
     @app.post("/stations/{station}/probe", tags=["stations"], status_code=201)
     def station_probe(

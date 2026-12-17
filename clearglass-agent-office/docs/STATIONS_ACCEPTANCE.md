@@ -40,7 +40,7 @@ cannot change the locked permission model, IP rules or their own approvals.
 | Station | Existing implementation | Required next work |
 | --- | --- | --- |
 | 1 Console / COMPUTE | Offline compute gate, scheduler pause, atomic single-runtime admission count/slots, measured Python thread CPU threshold and owner notification | Provider token budget, subprocess/distributed CPU enforcement, reliable cancellation, actual infrastructure cost |
-| 2 Intel Cab / FILES | Existing scoped dataset reads and station grant | Configured workspace, read/write/none scopes, symlink/race-safe confinement, versioned writes and recoverable history, approved deletion |
+| 2 Intel Cab / FILES | Scoped dataset reads plus bounded private text files, owner read-only/read-write grants, per-agent namespace and version snapshots | Verified target workspace, nested paths, owner history browser/restore, approved deletion |
 | 3 Core / MEMORY | Existing memory-vault actions and station grant | Typed fact/lesson/decision/preference records, provenance, confidence, expiry at read, owner view/edit/delete, explicit sensitive-data policy |
 | 4 Dish / WEB | Fixed company homepage read, exact approval, robots check, hash/source metadata | Approved search provider, domain allow/deny, verified terms, DNS and redirect controls, cache and URL audit, hostile-content isolation |
 | 5 Studio / IMAGES | Local original procedural PNG and listing_eligible=false | Image analysis, governed model/prompt/license records, banned terms and reverse-image checks, required AI labels, owner commercial clearance |
@@ -95,7 +95,7 @@ dispatch; it must not be called a verified instant kill.
 | --- | --- |
 | Console off blocks new governed execution and scheduler dispatch | Automated tests; in-flight termination not established |
 | Dish without grant cannot retrieve | Station gate; live network and target-runtime evidence outstanding |
-| File write outside workspace is blocked and logged | Not implemented: only scoped dataset reads exist |
+| File write outside workspace is blocked and logged | Governed outside-path and symlink/hardlink denial tests; target runtime verification pending |
 | Workbench waits for owner approval | HTTP integration approval-hold test for fixed command; actual Docker execution unverified |
 | Expired memory never used | Full station-specific expiry acceptance not established |
 | Flagged image cannot become a listing | All procedural PNGs are ineligible; full IP/reverse-image pipeline outstanding |
