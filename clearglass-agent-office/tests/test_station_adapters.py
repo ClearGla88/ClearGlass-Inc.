@@ -56,26 +56,79 @@ def test_workbench_requires_exact_approval(monkeypatch):
     with pytest.raises(PermissionError):
         adapters.workbench_check({"params": {"image": image, "command": ["sh"]}, "approved_digest": "approved"})
     with pytest.raises(PermissionError):
-        adapters.workbench_check({"params": {"image": image, "command": adapters.COMMAND}})
+        adapters.workbench_check({"params": adapters.workbench_parameters()})
 
 
 def test_workbench_uses_fixed_isolation_flags(monkeypatch):
     image = "sha256:" + "a" * 64
     monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", image)
     monkeypatch.setattr(adapters, "workbench_ready", lambda: True)
+    names = []
 
     def fake_run(argv, **kwargs):
-        assert {"--network=none", "--read-only", "--cap-drop=ALL", "--pull=never"} <= set(argv)
-        assert "--privileged" not in argv and "-v" not in argv
-        assert kwargs["timeout"] == 15
-        return SimpleNamespace(returncode=0, stdout="ClearGlass isolated execution verified\n", stderr="")
+        if argv[1] == "create":
+            assert {"--network=none", "--read-only", "--cap-drop=ALL", "--pull=never", "--workdir=/"} <= set(argv)
+            assert "--privileged" not in argv and "-v" not in argv
+            names.append(next(x.split("=", 1)[1] for x in argv if x.startswith("--name=")))
+            assert kwargs["timeout"] == 5
+        else:
+            assert argv == ["docker", "rm", "-f", names[0]]
+            assert kwargs["timeout"] == 2
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def fake_popen(argv, **_kwargs):
+        assert argv == ["docker", "start", "-a", names[0]]
+        return SimpleNamespace(
+            returncode=0, communicate=lambda **_: ("ClearGlass isolated execution verified\n", ""), poll=lambda: 0
+        )
 
     monkeypatch.setattr(adapters.subprocess, "run", fake_run)
+    monkeypatch.setattr(adapters.subprocess, "Popen", fake_popen)
     result = adapters.workbench_check(
-        {"params": {"image": image, "command": adapters.COMMAND}, "approved_digest": "approved"}
+        {"params": adapters.workbench_parameters(), "approved_digest": "approved"}
     )
     assert result["artifact"]["passed"] is True
+    assert result["artifact"]["cleanup_confirmed"] is True
     assert result["artifact"]["cancellation_verified"] is False
+
+
+def test_workbench_stop_requests_container_cleanup(monkeypatch):
+    monkeypatch.setenv("OFFICE_WORKBENCH_IMAGE", "sha256:" + "a" * 64)
+    monkeypatch.setattr(adapters, "workbench_ready", lambda: True)
+    requests = []
+    checks = iter([None, None, None, "workbench: station is not powered"])
+    monkeypatch.setattr(adapters, "_workbench_stop_reason", lambda _: next(checks))
+
+    def fake_run(argv, **_kwargs):
+        requests.append(argv)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    class Process:
+        returncode = None
+
+        def communicate(self, **_kwargs):
+            if self.returncode is None:
+                raise adapters.subprocess.TimeoutExpired("docker start", 0.1)
+            return "", ""
+
+        def poll(self):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    events = []
+    office = SimpleNamespace(log=lambda *args: events.append(args))
+    monkeypatch.setattr(adapters.subprocess, "run", fake_run)
+    monkeypatch.setattr(adapters.subprocess, "Popen", lambda *_args, **_kwargs: Process())
+    with pytest.raises(RuntimeError, match="station is not powered"):
+        adapters.workbench_check(
+            {"params": adapters.workbench_parameters(), "approved_digest": "approved", "office": office}
+        )
+    container = next(x.split("=", 1)[1] for x in requests[0] if x.startswith("--name="))
+    assert requests[-1] == ["docker", "rm", "-f", container]
+    assert events[-1][4]["cleanup_confirmed"] is True
+    assert events[-1][4]["stop_reason"] == "workbench: station is not powered"
 
 
 def test_studio_governed_probe_turns_healthy_only_after_execution(office, operator, monkeypatch):

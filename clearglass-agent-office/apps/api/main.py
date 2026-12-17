@@ -743,7 +743,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         request: Request,
         p: Principal = Operator,
     ) -> dict[str, Any]:
-        from agent_core.station_adapters import COMMAND, WEB_URL
+        from agent_core.station_adapters import WEB_URL, workbench_parameters
         from agent_core.station_capabilities import capability_block
         from agent_core.station_console import blocked_reason
 
@@ -754,7 +754,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
             "workbench": (
                 "station.terminal_check",
                 "station.workbench",
-                {"image": os.environ.get("OFFICE_WORKBENCH_IMAGE", ""), "command": COMMAND},
+                workbench_parameters(),
             ),
         }
         action, tool, params = actions[station]

@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess  # noqa: S404 - fixed container argv, no shell
 import time
+import uuid
 import zlib
 from datetime import timedelta
 from html.parser import HTMLParser
@@ -193,17 +194,42 @@ def workbench_ready() -> bool:
     return bool(shutil.which("docker") and IMAGE_RE.fullmatch(os.environ.get("OFFICE_WORKBENCH_IMAGE", "")))
 
 
+def workbench_parameters() -> dict:
+    return {
+        "image": os.environ.get("OFFICE_WORKBENCH_IMAGE", ""),
+        "command": COMMAND,
+        "cwd": "/",
+        "expected_effect": "Print the fixed verification string inside the isolated container.",
+    }
+
+
+def _workbench_stop_reason(ctx: dict) -> str | None:
+    office = ctx.get("office")
+    agent = ctx.get("agent")
+    if office is None or agent is None:
+        return None  # Direct unit tests; production calls always carry governed context.
+    from agent_core.station_capabilities import capability_block
+    from agent_core.station_console import blocked_reason
+
+    if office.halted:
+        return "office emergency stop"
+    return blocked_reason(office) or capability_block(office, agent.id, "station.terminal_check")
+
+
 def workbench_check(ctx: dict) -> dict:
     image = os.environ.get("OFFICE_WORKBENCH_IMAGE", "")
-    if not workbench_ready() or ctx["params"] != {"image": image, "command": COMMAND}:
-        raise PermissionError("exact configured image and command required")
+    if not workbench_ready() or ctx["params"] != workbench_parameters():
+        raise PermissionError("exact configured image, command, cwd and effect required")
     if not ctx.get("approved_digest"):
         raise PermissionError("owner approval required")
-    # Fixed image ID, fixed command, no host mount, no network, no pull.
+    if reason := _workbench_stop_reason(ctx):
+        raise PermissionError(reason)
+    # Create a uniquely named sandbox before starting it; no host mounts or network.
+    name = "cg-workbench-" + uuid.uuid4().hex
     argv = [
         "docker",
-        "run",
-        "--rm",
+        "create",
+        "--name=" + name,
         "--pull=never",
         "--network=none",
         "--read-only",
@@ -214,26 +240,97 @@ def workbench_check(ctx: dict) -> dict:
         "--cpus=0.5",
         "--pids-limit=32",
         "--log-driver=none",
+        "--workdir=/",
         "--entrypoint=python",
         image,
         *COMMAND[1:],
     ]
     started = time.monotonic()
-    result = subprocess.run(  # noqa: S603 - fixed container argv
-        argv, capture_output=True, timeout=15, check=False, text=True, env={"PATH": os.environ.get("PATH", "")}
-    )
-    if result.returncode != 0 or result.stdout.strip() != "ClearGlass isolated execution verified":
-        raise RuntimeError("isolated command did not pass")
+    env = {"PATH": os.environ.get("PATH", "")}
+    office = ctx.get("office")
+    subject = ctx.get("task_id") or name
+    proc = None
+    stdout = stderr = ""
+    returncode = None
+    stop_reason = None
+    cleanup_ok = False
+    try:
+        created = subprocess.run(  # noqa: S603 - fixed container argv
+            argv, capture_output=True, timeout=5, check=False, text=True, env=env
+        )
+        if created.returncode != 0:
+            raise RuntimeError("isolated container creation failed")
+        if reason := _workbench_stop_reason(ctx):
+            stop_reason = reason
+            raise PermissionError(reason)
+        proc = subprocess.Popen(  # noqa: S603 - fixed container argv
+            ["docker", "start", "-a", name],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        while True:
+            stop_reason = _workbench_stop_reason(ctx)
+            if stop_reason or time.monotonic() - started >= 15:
+                stop_reason = stop_reason or "runtime limit exceeded"
+                raise RuntimeError("Workbench stopped: " + stop_reason)
+            try:
+                stdout, stderr = proc.communicate(timeout=0.1)
+                returncode = proc.returncode
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        if reason := _workbench_stop_reason(ctx):
+            stop_reason = reason
+            raise RuntimeError("Workbench stopped: " + reason)
+        if returncode != 0 or stdout.strip() != "ClearGlass isolated execution verified":
+            raise RuntimeError("isolated command did not pass")
+    finally:
+        # This may remove only the uniquely named container created for this approved action.
+        # A cleanup failure blocks verification and requires operator investigation.
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            try:
+                stdout, stderr = proc.communicate(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+        try:
+            cleanup = subprocess.run(  # noqa: S603 - generated sandbox name, fixed argv
+                ["docker", "rm", "-f", name], capture_output=True, timeout=2, check=False, text=True, env=env
+            )
+            cleanup_ok = cleanup.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            cleanup_ok = False
+        if office:
+            office.log(
+                "system.office",
+                "system",
+                "station.workbench.outcome",
+                subject,
+                {
+                    "command": COMMAND,
+                    "cwd": "/",
+                    "stdout": stdout[:1000],
+                    "stderr": stderr[:1000],
+                    "exit_code": returncode,
+                    "duration_s": round(time.monotonic() - started, 3),
+                    "stop_reason": stop_reason,
+                    "cleanup_confirmed": cleanup_ok,
+                },
+            )
+        if not cleanup_ok:
+            raise RuntimeError("Workbench container cleanup not confirmed; operator investigation required")
     return {
-        "summary": "Fixed isolated command completed",
+        "summary": "Fixed isolated command completed and cleanup confirmed",
         "artifact": {
             "passed": True,
-            "returncode": result.returncode,
+            "returncode": returncode,
             "duration_s": round(time.monotonic() - started, 3),
-            "command": COMMAND,
-            "image": image,
-            "stdout": result.stdout[:1000],
-            "stderr": result.stderr[:1000],
+            **workbench_parameters(),
+            "stdout": stdout[:1000],
+            "stderr": stderr[:1000],
+            "cleanup_confirmed": cleanup_ok,
             "cancellation_verified": False,
         },
     }
