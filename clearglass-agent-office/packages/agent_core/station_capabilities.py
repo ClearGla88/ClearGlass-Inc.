@@ -22,7 +22,7 @@ STATIONS = {
     "intel_cab": ("FILES", True, "Scoped JSON dataset reads and optional private text workspace"),
     "core": ("MEMORY", True, "Typed, scoped memory with expiry and governed access"),
     "dish": ("WEB", False, "Owner-reviewed HTTPS domains; exact approval, robots, cache and URL audit"),
-    "studio": ("IMAGES", False, "Local procedural PNG only; no listing clearance"),
+    "studio": ("IMAGES", False, "Procedural PNGs, structural analysis and term screening; listing hold"),
     "workbench": ("TERMINAL", False, "Fixed command only; reviewed local image required"),
 }
 ACTION_STATIONS = {
@@ -38,6 +38,7 @@ ACTION_STATIONS = {
     "tests.run_sandbox": "workbench",
     "station.web_read": "dish",
     "station.image_generate": "studio",
+    "station.image_analyze": "studio",
     "station.terminal_check": "workbench",
 }
 KEY = "stations.capabilities.v1"

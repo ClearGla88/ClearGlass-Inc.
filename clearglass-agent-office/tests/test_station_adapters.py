@@ -151,3 +151,41 @@ def test_dish_denies_fetch_without_station_grant(office, operator, monkeypatch):
     )
     assert result.status == "denied"
     assert "no station grant" in result.error
+
+
+def test_studio_blocks_flagged_prompt_and_audits_image_provenance(office, operator, monkeypatch):
+    monkeypatch.setenv("OFFICE_STATIONS_PILOT", "1")
+    monkeypatch.setenv("OFFICE_STUDIO_PROCEDURAL", "1")
+    monkeypatch.setenv("OFFICE_STUDIO_BANNED_TERMS", "brand-x")
+    agent = office.agent("growth.content-writer")
+    office.update_agent(agent.id, {"tools": [*agent.tools, "station.studio"]}, operator)
+    set_status(office, operator, "powered", "Enable offline compute")
+    configure(office, operator, "studio", "powered", "Enable original images")
+    grant(office, operator, "studio", agent.id, True, "Authorize Studio tools")
+    flagged = office.perform(
+        ActionRequest(
+            agent_id=agent.id, action_type="station.image_generate", params={"palette": "blue", "prompt": "Brand-X"}
+        )
+    )
+    assert flagged.status == "failed"
+    assert office.audit.count("station.studio.ip_denied") == 1
+    assert office.audit.count("station.studio.generated") == 0
+    safe = office.perform(
+        ActionRequest(agent_id=agent.id, action_type="station.image_generate", params={"palette": "blue"})
+    )
+    assert safe.status == "completed", safe.error
+    artifact = safe.output["artifact"]
+    assert artifact["prompt"] and artifact["model"] and artifact["license"]
+    assert artifact["listing_eligible"] is False and artifact["reverse_image_check"] == "not performed"
+    assert office.audit.count("station.studio.generated") == 1
+
+
+def test_studio_png_structure_analysis_and_corruption_rejection():
+    artifact = adapters.studio_generate({"params": {"palette": "blue"}})["artifact"]
+    output = adapters.studio_analyze({"params": {"image_base64": artifact["base64"]}})["artifact"]
+    assert output["width"] == 128 and output["height"] == 128
+    assert output["sha256"] == artifact["sha256"] and output["listing_eligible"] is False
+    corrupt = bytearray(base64.b64decode(artifact["base64"]))
+    corrupt[20] ^= 1
+    with pytest.raises(PermissionError, match="checksum"):
+        adapters.studio_analyze({"params": {"image_base64": base64.b64encode(corrupt).decode("ascii")}})

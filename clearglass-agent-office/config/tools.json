@@ -3,7 +3,7 @@
   "tools": [
     {"id":"station.intel_files","name":"Intel Cab private text workspace","connector":"internal","external":false,"risk_ceiling":"medium","secret_ref":null,"actions":["station.file_read","station.file_write"],"description":"Private per-agent text workspace; bounded file reads and versioned writes."},
     {"id":"station.dish","name":"Dish reviewed public page reader","connector":"internal","external":true,"risk_ceiling":"high","secret_ref":null,"actions":["station.web_read"],"description":"Opt-in owner-reviewed HTTPS paths, exact approval, robots and URL audit; no external writes."},
-    {"id":"station.studio","name":"Studio procedural image generator","connector":"internal","external":false,"risk_ceiling":"low","secret_ref":null,"actions":["station.image_generate"],"description":"Original bounded geometric PNG, no paid model calls."},
+    {"id":"station.studio","name":"Studio procedural image generator","connector":"internal","external":false,"risk_ceiling":"low","secret_ref":null,"actions":["station.image_generate","station.image_analyze"],"description":"Bounded procedural PNG generation and structural inspection, no paid model calls or listing clearance."},
     {"id":"station.workbench","name":"Workbench isolated command probe","connector":"internal","external":false,"risk_ceiling":"high","secret_ref":null,"actions":["station.terminal_check"],"description":"Exact owner-approved fixed command in configured local Docker image."},
     {"id": "docs.workspace",       "name": "Docs Workspace",         "connector": "internal", "external": false, "risk_ceiling": "medium",   "secret_ref": null,
      "actions": ["docs.draft", "docs.update", "proposal.draft", "briefing.compile", "report.compile"],

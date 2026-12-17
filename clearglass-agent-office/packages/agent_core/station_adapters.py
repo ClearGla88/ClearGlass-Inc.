@@ -16,6 +16,7 @@ from html.parser import HTMLParser
 from urllib.robotparser import RobotFileParser
 
 from agent_core.station_files import read_file, write_file
+from agent_core.station_images import png_metadata, screen_prompt
 from agent_core.station_web import ROBOT, WEB_URL, approved_url, read_public
 from agent_core.util import parse_iso
 
@@ -126,9 +127,18 @@ def _chunk(kind: bytes, payload: bytes) -> bytes:
 
 def studio_generate(ctx: dict) -> dict:
     params = ctx["params"]
-    if set(params) != {"palette"} or params["palette"] not in PALETTES:
+    palette = params.get("palette")
+    if set(params) - {"palette", "prompt"} or not isinstance(palette, str) or palette not in PALETTES:
         raise PermissionError("only original geometric palette presets are supported")
-    color = PALETTES[params["palette"]]
+    prompt = params.get("prompt", f"Original {palette} geometric checkerboard")
+    flags = screen_prompt(prompt)
+    office = ctx.get("office")
+    subject = ctx.get("task_id") or "studio"
+    if flags:
+        if office:
+            office.log("system.office", "system", "station.studio.ip_denied", subject, {"banned_terms": flags})
+        raise PermissionError("Studio prompt contains a blocked term; no image or listing clearance")
+    color = PALETTES[palette]
     width = height = 128
     rows = []
     for y in range(height):
@@ -143,6 +153,16 @@ def studio_generate(ctx: dict) -> dict:
         + _chunk(b"IDAT", zlib.compress(b"".join(rows)))
         + _chunk(b"IEND", b"")
     )
+    provenance = {
+        "prompt": prompt,
+        "model": "clearglass-geometric-v1",
+        "license": "owner review required",
+        "sha256": hashlib.sha256(png).hexdigest(),
+        "reverse_image_check": "not performed",
+        "term_screen": "passed configured terms only",
+    }
+    if office:
+        office.log("system.office", "system", "station.studio.generated", subject, provenance)
     return {
         "summary": "Original procedural PNG; listing clearance pending",
         "artifact": {
@@ -150,14 +170,23 @@ def studio_generate(ctx: dict) -> dict:
             "width": width,
             "height": height,
             "base64": base64.b64encode(png).decode("ascii"),
-            "sha256": hashlib.sha256(png).hexdigest(),
+            **provenance,
             "generator": "clearglass-geometric-v1",
             "parameters": params,
             "ai_generated": False,
-            "license": "owner review required",
             "listing_eligible": False,
         },
     }
+
+
+def studio_analyze(ctx: dict) -> dict:
+    if set(ctx["params"]) != {"image_base64"}:
+        raise PermissionError("exact PNG image_base64 parameter required")
+    artifact = png_metadata(ctx["params"]["image_base64"])
+    office = ctx.get("office")
+    if office:
+        office.log("system.office", "system", "station.studio.analyzed", ctx.get("task_id") or "studio", artifact)
+    return {"summary": "PNG structure analyzed; no semantic or IP clearance", "artifact": artifact}
 
 
 def workbench_ready() -> bool:
@@ -215,5 +244,6 @@ HANDLERS = {
     "station.file_write": write_file,
     "station.web_read": web_read,
     "station.image_generate": studio_generate,
+    "station.image_analyze": studio_analyze,
     "station.terminal_check": workbench_check,
 }
