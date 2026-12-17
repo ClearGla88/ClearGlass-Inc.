@@ -5,7 +5,7 @@ import { verifyChain } from "../lib/audit.ts";
 import { dhash, hammingDistance, matchGrade } from "../lib/preview.ts";
 import { verifyReceipt } from "../lib/receipts.ts";
 import { DEMO_TENANT, syntheticImage } from "../lib/seed.ts";
-import { harness, tokenFromUrl } from "./helpers.ts";
+import { harness, pinnedWatermark, tokenFromUrl } from "./helpers.ts";
 
 describe("capability issuance", () => {
   it("issues a short-lived, watermarked capability to an entitled viewer", async () => {
@@ -20,6 +20,16 @@ describe("capability issuance", () => {
     assert.match(r.body.watermark.lines[0], /^CONFIDENTIAL · T-[0-9A-Z]{10}$/);
     const ttl = (Date.parse(r.body.expiresAt) - h.clock.ms) / 1000;
     assert.ok(ttl > 0 && ttl <= 60, `ttl ${ttl}`);
+  });
+
+  it("draws a fresh watermark seed and trace token for every capability by default", async () => {
+    const h = await harness();
+    const analyst = h.login("analyst");
+    const a = await h.service.requestCapability(analyst, "a-palette");
+    const b = await h.service.requestCapability(analyst, "a-palette");
+    if (a.status !== 200 || b.status !== 200) assert.fail("expected capabilities");
+    assert.notEqual(a.body.watermark.lines[0], b.body.watermark.lines[0]);
+    assert.notEqual(a.body.watermark.seed, b.body.watermark.seed);
   });
 
   it("answers 404 for another tenant's asset, exactly as for a missing one", async () => {
@@ -138,19 +148,51 @@ describe("media delivery", () => {
     assert.deepEqual(await h.service.revokeSession(h.login("analyst"), h.login("owner").sessionId, "x"), { ok: false, error: "forbidden" });
   });
 
-  it("matches a served preview to its original with a perceptual hash, even after recompression", async () => {
-    const h = await harness();
+  // The watermark on a served preview is laid out from a random seed, and its
+  // text carries a random trace token and keyed pseudonyms. Each of these moves
+  // the perceptual hash: drawn at random, about one recompressed leak in ten
+  // lands at distance 7 to 9, which grades possible_match. These tests pin all
+  // three, so a given layout gets the same grade on every run.
+  const pinnedPseudonymKey = Buffer.alloc(32, 1);
+  const pinnedTraceToken = "T-3F9KQ2M7XA";
+
+  /** Hamming distances from a recompressed copy of a served preview to its original and to an unrelated image. */
+  async function leakDistances(seed: number): Promise<{ original: number; unrelated: number }> {
+    const h = await harness({ pseudonymKey: pinnedPseudonymKey, watermarkRandom: pinnedWatermark(seed, pinnedTraceToken) });
     const owner = h.login("owner");
     const cap = await h.service.requestCapability(owner, "a-palette");
     if (cap.status !== 200) assert.fail("expected capability");
+    // If the pins stop reaching the service, the grades below turn random again.
+    assert.equal(cap.body.watermark.seed, seed);
+    assert.equal(cap.body.watermark.lines[0], `INTERNAL · ${pinnedTraceToken}`);
     const served = await h.service.serveMedia(owner, tokenFromUrl(cap.body.url));
     if (served.status !== 200) assert.fail("expected media");
-    const leaked = await sharp(served.bytes).resize(500).jpeg({ quality: 50 }).toBuffer();
-    const original = await syntheticImage(190, "Palette study");
-    const unrelated = await syntheticImage(20, "Something else");
-    const d = hammingDistance(await dhash(leaked), await dhash(original));
-    assert.equal(matchGrade(d), "likely_match", `distance ${d}`);
-    assert.ok(hammingDistance(await dhash(leaked), await dhash(unrelated)) > d);
+    const leaked = await dhash(await sharp(served.bytes).resize(500).jpeg({ quality: 50 }).toBuffer());
+    return {
+      original: hammingDistance(leaked, await dhash(await syntheticImage(190, "Palette study"))),
+      unrelated: hammingDistance(leaked, await dhash(await syntheticImage(20, "Something else"))),
+    };
+  }
+
+  it("matches a served preview to its original with a perceptual hash, even after recompression", async () => {
+    // Seed 0 lands at distance 4: the most common distance across 400 measured
+    // layouts, and two below the likely_match cut-off.
+    const d = await leakDistances(0);
+    assert.equal(matchGrade(d.original), "likely_match", `distance ${d.original}`);
+    assert.ok(d.unrelated > d.original, `unrelated ${d.unrelated}, original ${d.original}`);
+  });
+
+  it("keeps a recompressed leak attributable across a fixed sample of watermark layouts", async (t) => {
+    // The first 12 seeds, not hand-picked. Not every layout grades likely_match,
+    // so this checks only what must hold for all of them: never inconclusive,
+    // and always closer to the original than to the unrelated image.
+    const seeds = Array.from({ length: 12 }, (_, i) => i);
+    const rows = await Promise.all(seeds.map(async (seed) => ({ seed, ...(await leakDistances(seed)) })));
+    t.diagnostic(rows.map((r) => `seed ${r.seed}: ${r.original} (${matchGrade(r.original)}), unrelated ${r.unrelated}`).join("; "));
+    for (const r of rows) {
+      assert.notEqual(matchGrade(r.original), "inconclusive", `seed ${r.seed}: distance ${r.original}`);
+      assert.ok(r.unrelated > r.original, `seed ${r.seed}: unrelated ${r.unrelated}, original ${r.original}`);
+    }
   });
 });
 

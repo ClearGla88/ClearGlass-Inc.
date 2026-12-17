@@ -1,8 +1,9 @@
 {
   "description": "Tool registry. An agent can use a tool only if the tool is granted to it in org.json AND the tool declares the action. Connector 'internal' runs locally; 'dry_run' records exactly what would be sent and never contacts the outside world; 'live' requires a reviewed adapter (none are registered in the MVP).",
   "tools": [
-    {"id":"station.dish","name":"Dish fixed public page reader","connector":"internal","external":true,"risk_ceiling":"high","secret_ref":null,"actions":["station.web_read"],"description":"Opt-in approved public page retrieval; no external writes."},
-    {"id":"station.studio","name":"Studio procedural image generator","connector":"internal","external":false,"risk_ceiling":"low","secret_ref":null,"actions":["station.image_generate"],"description":"Original bounded geometric PNG, no paid model calls."},
+    {"id":"station.intel_files","name":"Intel Cab private text workspace","connector":"internal","external":false,"risk_ceiling":"medium","secret_ref":null,"actions":["station.file_read","station.file_write"],"description":"Private per-agent text workspace; bounded file reads and versioned writes."},
+    {"id":"station.dish","name":"Dish reviewed public page reader","connector":"internal","external":true,"risk_ceiling":"high","secret_ref":null,"actions":["station.web_read"],"description":"Opt-in owner-reviewed HTTPS paths, exact approval, robots and URL audit; no external writes."},
+    {"id":"station.studio","name":"Studio procedural image generator","connector":"internal","external":false,"risk_ceiling":"low","secret_ref":null,"actions":["station.image_generate","station.image_analyze"],"description":"Bounded procedural PNG generation and structural inspection, no paid model calls or listing clearance."},
     {"id":"station.workbench","name":"Workbench isolated command probe","connector":"internal","external":false,"risk_ceiling":"high","secret_ref":null,"actions":["station.terminal_check"],"description":"Exact owner-approved fixed command in configured local Docker image."},
     {"id": "docs.workspace",       "name": "Docs Workspace",         "connector": "internal", "external": false, "risk_ceiling": "medium",   "secret_ref": null,
      "actions": ["docs.draft", "docs.update", "proposal.draft", "briefing.compile", "report.compile"],
@@ -59,7 +60,7 @@
      "actions": ["data.export", "data.delete"],
      "description": "Data export and deletion. Both are gated; deletion is critical."},
     {"id": "memory.vault",         "name": "Memory Vault",           "connector": "internal", "external": false, "risk_ceiling": "low",      "secret_ref": null,
-     "actions": ["memory.write_task", "memory.propose_long_term"],
+     "actions": ["memory.read", "memory.write_task", "memory.propose_long_term"],
      "description": "Short-term task memory and proposals to long-term company memory. Promotion needs operator approval."},
     {"id": "messaging.internal",   "name": "Collaboration Floor",    "connector": "internal", "external": false, "risk_ceiling": "low",      "secret_ref": null,
      "actions": ["message.internal"],

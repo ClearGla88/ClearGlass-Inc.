@@ -7,28 +7,25 @@ import hashlib
 import os
 import re
 import shutil
-import ssl
 import struct
 import subprocess  # noqa: S404 - fixed container argv, no shell
 import time
+import uuid
 import zlib
+from datetime import timedelta
 from html.parser import HTMLParser
-from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-ORIGIN = "https://www.clearglassinc.com"
-WEB_URL = ORIGIN + "/"
-ROBOT = "ClearGlassStation"
-MAX_BYTES = 262144
+from agent_core.station_files import read_file, write_file
+from agent_core.station_images import png_metadata, screen_prompt
+from agent_core.station_web import ROBOT, WEB_URL, approved_url, read_public
+from agent_core.util import parse_iso
+
+ORIGIN = WEB_URL.rstrip("/")
+DISH_CACHE_KEY = "stations.dish.cache.v1"
 PALETTES = {"blue": (35, 100, 160), "gold": (160, 118, 35), "mono": (70, 70, 70)}
 COMMAND = ["python", "-I", "-c", "print('ClearGlass isolated execution verified')"]
 IMAGE_RE = re.compile(r"sha256:[0-9a-f]{64}")
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 class TextOnly(HTMLParser):
@@ -51,47 +48,78 @@ class TextOnly(HTMLParser):
 
 
 def _read(url: str) -> bytes:
-    if url not in {WEB_URL, ORIGIN + "/robots.txt"}:
-        raise PermissionError("URL not on exact allowlist")
-    opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
-    req = Request(url, headers={"User-Agent": ROBOT, "Accept": "text/html,text/plain"})  # noqa: S310 - fixed HTTPS
-    with opener.open(req, timeout=8) as response:
-        if response.geturl() != url or response.headers.get_content_type() not in {"text/html", "text/plain"}:
-            raise PermissionError("unexpected URL or content type")
-        body = response.read(MAX_BYTES + 1)
-    if len(body) > MAX_BYTES:
-        raise PermissionError("response exceeds limit")
+    return read_public(url)
+
+
+def _fetch(office, url: str, subject: str) -> bytes:
+    office.log("system.office", "system", "station.dish.fetch_requested", subject, {"url": url})
+    try:
+        body = _read(url)
+    except Exception as exc:  # noqa: BLE001 - URL attempt must be recorded, then failure propagates
+        office.log(
+            "system.office", "system", "station.dish.fetch_failed", subject, {"url": url, "error": type(exc).__name__}
+        )
+        raise
+    office.log(
+        "system.office",
+        "system",
+        "station.dish.fetch_succeeded",
+        subject,
+        {"url": url, "sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body)},
+    )
     return body
 
 
 def web_read(ctx: dict) -> dict:
-    if ctx["params"] != {"url": WEB_URL} or not ctx.get("approved_digest"):
+    params = ctx["params"]
+    if set(params) - {"url", "allow_cache"} or not ctx.get("approved_digest"):
         raise PermissionError("exact approved URL required")
+    if not isinstance(params.get("allow_cache", False), bool):
+        raise PermissionError("allow_cache must be boolean")
+    url, host, _ = approved_url(params.get("url"))
+    office = ctx["office"]
+    subject = ctx.get("task_id") or ctx["approved_digest"][:16]
+    with office.store.lock:
+        cache = office.store.get_state(DISH_CACHE_KEY, {})
+        entry = cache.get(url)
+    if params.get("allow_cache") and entry:
+        try:
+            fresh = parse_iso(entry["retrieved_at"]) + timedelta(minutes=5) > office.clock.now()
+        except (KeyError, TypeError, ValueError):
+            fresh = False
+        if fresh:
+            office.log("system.office", "system", "station.dish.cache_hit", subject, {"url": url})
+            return {
+                "summary": "Cached public page; content is untrusted data",
+                "artifact": {"items": [{**entry, "cached": True}]},
+            }
     parser = RobotFileParser()
     try:
-        parser.parse(_read(ORIGIN + "/robots.txt").decode("utf-8", "replace").splitlines())
-    except HTTPError as exc:
-        # A missing robots file is not interpreted as permission in this pilot.
+        robots = _fetch(office, f"https://{host}/robots.txt", subject).decode("utf-8", "replace")
+        if robots.lstrip().startswith("<"):
+            raise PermissionError("robots policy returned markup")
+        parser.parse(robots.splitlines())
+    except OSError as exc:
         raise PermissionError("robots policy unavailable; retrieval blocked") from exc
-    if not parser.can_fetch(ROBOT, WEB_URL):
+    if not parser.can_fetch(ROBOT, url):
+        office.log("system.office", "system", "station.dish.robots_denied", subject, {"url": url})
         raise PermissionError("robots policy blocks retrieval")
-    body = _read(WEB_URL)
+    body = _fetch(office, url, subject)
     html = TextOnly()
     html.feed(body.decode("utf-8", "replace"))
-    return {
-        "summary": "Public page retrieved; content is untrusted data",
-        "artifact": {
-            "items": [
-                {
-                    "source": WEB_URL,
-                    "retrieved_at": ctx["now"],
-                    "sha256": hashlib.sha256(body).hexdigest(),
-                    "text": " ".join(html.parts)[:4000],
-                    "unverified": True,
-                }
-            ]
-        },
+    item = {
+        "source": url,
+        "retrieved_at": office.clock.iso(),
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "text": " ".join(html.parts)[:4000],
+        "unverified": True,
     }
+    with office.store.lock:
+        cache = office.store.get_state(DISH_CACHE_KEY, {})
+        cache[url] = item
+        latest = sorted(cache, key=lambda key: cache[key]["retrieved_at"], reverse=True)[:64]
+        office.store.set_state(DISH_CACHE_KEY, {key: cache[key] for key in latest})
+    return {"summary": "Public page retrieved; content is untrusted data", "artifact": {"items": [item]}}
 
 
 def _chunk(kind: bytes, payload: bytes) -> bytes:
@@ -100,9 +128,18 @@ def _chunk(kind: bytes, payload: bytes) -> bytes:
 
 def studio_generate(ctx: dict) -> dict:
     params = ctx["params"]
-    if set(params) != {"palette"} or params["palette"] not in PALETTES:
+    palette = params.get("palette")
+    if set(params) - {"palette", "prompt"} or not isinstance(palette, str) or palette not in PALETTES:
         raise PermissionError("only original geometric palette presets are supported")
-    color = PALETTES[params["palette"]]
+    prompt = params.get("prompt", f"Original {palette} geometric checkerboard")
+    flags = screen_prompt(prompt)
+    office = ctx.get("office")
+    subject = ctx.get("task_id") or "studio"
+    if flags:
+        if office:
+            office.log("system.office", "system", "station.studio.ip_denied", subject, {"banned_terms": flags})
+        raise PermissionError("Studio prompt contains a blocked term; no image or listing clearance")
+    color = PALETTES[palette]
     width = height = 128
     rows = []
     for y in range(height):
@@ -117,6 +154,16 @@ def studio_generate(ctx: dict) -> dict:
         + _chunk(b"IDAT", zlib.compress(b"".join(rows)))
         + _chunk(b"IEND", b"")
     )
+    provenance = {
+        "prompt": prompt,
+        "model": "clearglass-geometric-v1",
+        "license": "owner review required",
+        "sha256": hashlib.sha256(png).hexdigest(),
+        "reverse_image_check": "not performed",
+        "term_screen": "passed configured terms only",
+    }
+    if office:
+        office.log("system.office", "system", "station.studio.generated", subject, provenance)
     return {
         "summary": "Original procedural PNG; listing clearance pending",
         "artifact": {
@@ -124,31 +171,68 @@ def studio_generate(ctx: dict) -> dict:
             "width": width,
             "height": height,
             "base64": base64.b64encode(png).decode("ascii"),
-            "sha256": hashlib.sha256(png).hexdigest(),
+            **provenance,
             "generator": "clearglass-geometric-v1",
             "parameters": params,
             "ai_generated": False,
-            "license": "owner review required",
             "listing_eligible": False,
         },
     }
+
+
+def studio_analyze(ctx: dict) -> dict:
+    if set(ctx["params"]) != {"image_base64"}:
+        raise PermissionError("exact PNG image_base64 parameter required")
+    artifact = png_metadata(ctx["params"]["image_base64"])
+    office = ctx.get("office")
+    if office:
+        office.log("system.office", "system", "station.studio.analyzed", ctx.get("task_id") or "studio", artifact)
+    return {"summary": "PNG structure analyzed; no semantic or IP clearance", "artifact": artifact}
 
 
 def workbench_ready() -> bool:
     return bool(shutil.which("docker") and IMAGE_RE.fullmatch(os.environ.get("OFFICE_WORKBENCH_IMAGE", "")))
 
 
+def workbench_parameters() -> dict:
+    return {
+        "image": os.environ.get("OFFICE_WORKBENCH_IMAGE", ""),
+        "command": COMMAND,
+        "cwd": "/",
+        "expected_effect": "Print the fixed verification string inside the isolated container.",
+    }
+
+
+def _workbench_stop_reason(ctx: dict) -> str | None:
+    office = ctx.get("office")
+    agent = ctx.get("agent")
+    if office is None or agent is None:
+        return None  # Direct unit tests; production calls always carry governed context.
+    from agent_core.station_capabilities import capability_block
+    from agent_core.station_console import blocked_reason
+
+    if office.halted:
+        return "office emergency stop"
+    return blocked_reason(office) or capability_block(office, agent.id, "station.terminal_check")
+
+
 def workbench_check(ctx: dict) -> dict:
     image = os.environ.get("OFFICE_WORKBENCH_IMAGE", "")
-    if not workbench_ready() or ctx["params"] != {"image": image, "command": COMMAND}:
-        raise PermissionError("exact configured image and command required")
+    if not workbench_ready() or ctx["params"] != workbench_parameters():
+        raise PermissionError("exact configured image, command, cwd and effect required")
     if not ctx.get("approved_digest"):
         raise PermissionError("owner approval required")
-    # Fixed image ID, fixed command, no host mount, no network, no pull.
+    if reason := _workbench_stop_reason(ctx):
+        raise PermissionError(reason)
+    docker_path = shutil.which("docker")
+    if not docker_path or not os.path.isabs(docker_path):
+        raise PermissionError("absolute local Docker executable required")
+    # Create a uniquely named sandbox before starting it; no host mounts or network.
+    name = "cg-workbench-" + uuid.uuid4().hex
     argv = [
-        "docker",
-        "run",
-        "--rm",
+        docker_path,
+        "create",
+        "--name=" + name,
         "--pull=never",
         "--network=none",
         "--read-only",
@@ -159,33 +243,110 @@ def workbench_check(ctx: dict) -> dict:
         "--cpus=0.5",
         "--pids-limit=32",
         "--log-driver=none",
+        "--workdir=/",
         "--entrypoint=python",
         image,
         *COMMAND[1:],
     ]
     started = time.monotonic()
-    result = subprocess.run(  # noqa: S603 - fixed container argv
-        argv, capture_output=True, timeout=15, check=False, text=True, env={"PATH": os.environ.get("PATH", "")}
-    )
-    if result.returncode != 0 or result.stdout.strip() != "ClearGlass isolated execution verified":
-        raise RuntimeError("isolated command did not pass")
+    env = {"PATH": os.environ.get("PATH", "")}
+    office = ctx.get("office")
+    subject = ctx.get("task_id") or name
+    proc = None
+    stdout = stderr = ""
+    returncode = None
+    stop_reason = None
+    cleanup_ok = False
+    try:
+        created = subprocess.run(  # noqa: S603 - fixed container argv
+            argv, capture_output=True, timeout=5, check=False, text=True, env=env
+        )
+        if created.returncode != 0:
+            returncode = created.returncode
+            stdout, stderr = created.stdout, created.stderr
+            raise RuntimeError("isolated container creation failed")
+        if reason := _workbench_stop_reason(ctx):
+            stop_reason = reason
+            raise PermissionError(reason)
+        proc = subprocess.Popen(  # noqa: S603 - fixed container argv
+            [docker_path, "start", "-a", name],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        while True:
+            stop_reason = _workbench_stop_reason(ctx)
+            if stop_reason or time.monotonic() - started >= 15:
+                stop_reason = stop_reason or "runtime limit exceeded"
+                raise RuntimeError("Workbench stopped: " + stop_reason)
+            try:
+                stdout, stderr = proc.communicate(timeout=0.1)
+                returncode = proc.returncode
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        if reason := _workbench_stop_reason(ctx):
+            stop_reason = reason
+            raise RuntimeError("Workbench stopped: " + reason)
+        if returncode != 0 or stdout.strip() != "ClearGlass isolated execution verified":
+            raise RuntimeError("isolated command did not pass")
+    finally:
+        # This may remove only the uniquely named container created for this approved action.
+        # A cleanup failure blocks verification and requires operator investigation.
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            try:
+                stdout, stderr = proc.communicate(timeout=1)
+                returncode = proc.returncode
+            except subprocess.TimeoutExpired:
+                pass
+        try:
+            cleanup = subprocess.run(  # noqa: S603 - generated sandbox name, fixed argv
+                [docker_path, "rm", "-f", name], capture_output=True, timeout=2, check=False, text=True, env=env
+            )
+            cleanup_ok = cleanup.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            cleanup_ok = False
+        if office:
+            office.log(
+                "system.office",
+                "system",
+                "station.workbench.outcome",
+                subject,
+                {
+                    "command": COMMAND,
+                    "cwd": "/",
+                    "stdout": stdout[:1000],
+                    "stderr": stderr[:1000],
+                    "exit_code": returncode,
+                    "duration_s": round(time.monotonic() - started, 3),
+                    "stop_reason": stop_reason,
+                    "cleanup_confirmed": cleanup_ok,
+                },
+            )
+        if not cleanup_ok:
+            raise RuntimeError("Workbench container cleanup not confirmed; operator investigation required")
     return {
-        "summary": "Fixed isolated command completed",
+        "summary": "Fixed isolated command completed and cleanup confirmed",
         "artifact": {
             "passed": True,
-            "returncode": result.returncode,
+            "returncode": returncode,
             "duration_s": round(time.monotonic() - started, 3),
-            "command": COMMAND,
-            "image": image,
-            "stdout": result.stdout[:1000],
-            "stderr": result.stderr[:1000],
+            **workbench_parameters(),
+            "stdout": stdout[:1000],
+            "stderr": stderr[:1000],
+            "cleanup_confirmed": cleanup_ok,
             "cancellation_verified": False,
         },
     }
 
 
 HANDLERS = {
+    "station.file_read": read_file,
+    "station.file_write": write_file,
     "station.web_read": web_read,
     "station.image_generate": studio_generate,
+    "station.image_analyze": studio_analyze,
     "station.terminal_check": workbench_check,
 }

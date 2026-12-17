@@ -34,7 +34,10 @@
     "bind_to_payload": true
   },
   "actions": {
+    "station.file_read": {"domain":"docs","level":"read","tier":"low","verify":"artifact"},
+    "station.file_write": {"domain":"docs","level":"write","tier":"medium","verify":"artifact"},
     "station.web_read": {"domain":"research","level":"read","tier":"high","verify":"citations","external":true},
+    "station.image_analyze": {"domain":"content","level":"read","tier":"low","verify":"artifact"},
     "station.image_generate": {"domain":"content","level":"propose","tier":"low","verify":"artifact"},
     "station.terminal_check": {"domain":"tests","level":"execute","tier":"high","verify":"artifact"},
     "research.collect":          {"domain": "research",   "level": "read",    "tier": "low",      "verify": "artifact"},
@@ -61,6 +64,7 @@
     "data.update_internal":      {"domain": "data",       "level": "write",   "tier": "medium",   "verify": "artifact"},
     "data.export":               {"domain": "data",       "level": "execute", "tier": "high",     "verify": "receipt", "external": true},
     "data.delete":               {"domain": "data",       "level": "execute", "tier": "critical", "verify": "receipt"},
+    "memory.read": {"domain":"memory","level":"read","tier":"low","verify":"artifact"},
     "memory.write_task":         {"domain": "memory",     "level": "write",   "tier": "low",      "verify": "artifact"},
     "memory.propose_long_term":  {"domain": "memory",     "level": "propose", "tier": "low",      "verify": "artifact"},
     "message.internal":          {"domain": "messaging",  "level": "write",   "tier": "low",      "verify": "artifact"},

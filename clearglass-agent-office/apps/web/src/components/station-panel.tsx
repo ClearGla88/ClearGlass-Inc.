@@ -17,6 +17,9 @@ export type Station = {
   grant_source?: "floor" | "operator";
   placed?: number | null;
   usage: number | null;
+  telemetry?: { utc_date: string; pending_tasks: number; running_tasks: number; waiting_approval_tasks: number; completed_actions_today: number; failed_actions_today: number; verification_failures_today: number } | null;
+  budget?: { utc_date?: string; admitted_jobs?: number; daily_job_limit?: number; active_slots?: number; concurrency_limit?: number; thread_cpu_ns?: number; thread_cpu_limit_minutes?: number; blocked_reason?: string | null } | null;
+  intel_modes?: Record<string, "read_only" | "read_write"> | null;
   cancellation_verified: boolean;
 };
 export type Inventory = { enabled: boolean; mode?: "floor" | "operator_grants"; stations: Station[] };
@@ -30,6 +33,7 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
   const [selected, setSelected] = useState(data.stations.some(s => s.id === initialStation) ? initialStation! : "console");
   const [reason, setReason] = useState("");
   const [agent, setAgent] = useState("");
+  const [intelMode, setIntelMode] = useState<"read_only" | "read_write">("read_only");
   const [receipt, setReceipt] = useState<ProbeReceipt | null>(null);
   const { pending, error, run } = useAction();
   const station = data.stations.find((s) => s.id === selected);
@@ -53,13 +57,24 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
         <h2 className="text-lg font-semibold">{station.capability} controls</h2>
         <p className="text-sm">{station.note}</p>
         {station.probe_required && <p className="text-xs text-faint">Latest probe: {station.probe_last_event ?? "not recorded"} · {station.probe_verified ? "Passed" : "Not verified"}</p>}
-        <p className="text-xs text-faint">Usage: unknown · In-flight cancellation: unverified</p>
-        {station.grant_source === "floor"
-          ? <p className="text-sm">Floor plan decides access: {station.id === "console"
-              ? `${station.placed ?? 0} bay${station.placed === 1 ? "" : "s"} with a PC`
-              : `${station.placed ?? 0} placed · ${station.grants.length} agent${station.grants.length === 1 ? "" : "s"} can draw on it`}.{" "}
-              <Link href="/station-floor" className="text-accent">Edit the floor</Link></p>
-          : <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>}
+        {station.telemetry && <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-3">
+          <p>Pending tasks: <strong>{station.telemetry.pending_tasks}</strong></p>
+          <p>Running tasks: <strong>{station.telemetry.running_tasks}</strong></p>
+          <p>Awaiting approval: <strong>{station.telemetry.waiting_approval_tasks}</strong></p>
+          <p>Completed actions today: <strong>{station.telemetry.completed_actions_today}</strong></p>
+          <p>Failed actions today: <strong>{station.telemetry.failed_actions_today}</strong></p>
+          <p>Verification failures: <strong>{station.telemetry.verification_failures_today}</strong></p>
+          <p className="col-span-full text-xs text-faint">Office-wide recorded activity · {station.telemetry.utc_date} UTC · Pending includes tasks waiting for dependencies.</p>
+        </div>}
+        {station.budget && <div className="grid grid-cols-2 gap-2 text-sm">
+          <p>Daily admissions: <strong>{station.budget.admitted_jobs ?? "unknown"} / {station.budget.daily_job_limit ?? "unknown"}</strong></p>
+          <p>Execution slots: <strong>{station.budget.active_slots ?? "unknown"} / {station.budget.concurrency_limit ?? "unknown"}</strong></p>
+          <p>Measured thread CPU: <strong>{station.budget.thread_cpu_ns == null ? "unknown" : (station.budget.thread_cpu_ns / 60000000000).toFixed(3)} / {station.budget.thread_cpu_limit_minutes ?? "unknown"} min</strong></p>
+          {station.budget.blocked_reason && <p role="status" className="col-span-full text-warn">{station.budget.blocked_reason}</p>}
+          <p className="col-span-full text-xs text-faint">Offline, single-runtime admission limits. Thread CPU excludes child processes; already running work may finish. Owner upgrades use host configuration.</p>
+        </div>}
+        <p className="text-xs text-faint">Token usage and infrastructure cost: unknown · In-flight cancellation: unverified</p>
+        <p className="text-sm">Grants: {station.grants.join(", ") || "none"}</p>
         <label className="block text-sm">Owner reason
           <input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 block w-full rounded border border-line bg-transparent p-2" />
         </label>
@@ -75,12 +90,16 @@ export function StationPanel({ data, agents, initialStation }: { data: Inventory
               {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
-          {data.mode === "floor"
-            ? <p className="text-xs text-faint">Per-agent grants are off while a floor plan is saved. Place or remove the prop in the agent&apos;s room instead.</p>
-            : <div className="flex gap-2">
-              <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason }))}>Grant</Button>
-              <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
-            </div>}
+          {selected === "intel_cab" && <label className="block text-sm">Workspace access mode
+            <select value={intelMode} onChange={(e) => setIntelMode(e.target.value as "read_only" | "read_write")} className="mt-1 block w-full rounded border border-line bg-bg p-2">
+              <option value="read_only">Read only</option><option value="read_write">Read and versioned write</option>
+            </select>
+            <p className="text-xs text-faint">Current mode: {station.intel_modes?.[agent] ?? (station.grants.includes(agent) ? "read_only" : "none")}. Scope is the agent’s own workspace.</p>
+          </label>}
+          <div className="flex gap-2">
+            <Button disabled={locked || !agent || !station.adapter_ready} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/true`, { reason, ...(selected === "intel_cab" ? { mode: intelMode } : {}) }))}>Grant</Button>
+            <Button disabled={locked || !agent} onClick={() => run(() => post(`stations/${selected}/grants/${agent}/false`, { reason }))}>Revoke</Button>
+          </div>
         </>}
         {station.probe_required && (
           <section className="space-y-2 rounded-lg border border-line p-3">

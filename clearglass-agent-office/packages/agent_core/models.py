@@ -357,6 +357,8 @@ class MemoryRecord(Record):
     expires_at: str | None = None
     created_at: str = ""
     updated_at: str = ""
+    memory_type: str = "fact"
+    confidence: float | None = None
 
 
 @dataclass

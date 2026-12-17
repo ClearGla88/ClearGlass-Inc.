@@ -7,7 +7,7 @@ These are drafts, and nothing here is sent automatically. Before each send, the 
 3. Fills every bracket. A draft with an unfilled bracket is not ready.
 4. Sends one message to one recipient: no bulk sends, no scraped addresses, no automated DMs. At most one follow-up, and only if no reply arrives.
 
-Every email signature needs a mailing address (SOR/2012-36, s. 2(1)(d), fact F21) and an unsubscribe line that works for 60 days, with opt-outs honoured within 10 business days (fact F20). If the business runs from home, get a separate mailing address first `[DECISION REQUIRED]`.
+Every email signature needs a mailing address (SOR/2012-36, s. 2(1)(d), fact F21) and an unsubscribe line that works for 60 days, with opt-outs honoured within 10 business days (fact F20). If the business runs from home, get a separate mailing address first. The CRTC counts a postal box address as a mailing address (fact F22). Owner decision 2026-12-11: until a clearglassinc.com mailbox works, the `[Business email on clearglassinc.com]` line in each signature is the current iCloud address. Inbound domain mail has been forwarded through Cloudflare Email Routing since at least 2026-12-17, but don't send as a domain address until a provider that the SPF record allows is set up.
 
 The scripts below are plain text, ready to paste: no formatting, icons or images.
 

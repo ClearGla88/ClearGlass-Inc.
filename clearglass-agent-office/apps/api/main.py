@@ -57,6 +57,10 @@ class ReasonBody(Body):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class StationGrantBody(ReasonBody):
+    mode: Literal["read_only", "read_write"] = "read_only"
+
+
 class StationProbeBody(Body):
     agent_id: str = Field(pattern=r"^[a-z]+\.[a-z0-9-]{2,40}$")
     reason: str = Field(min_length=8, max_length=2000)
@@ -158,6 +162,22 @@ class MemoryBody(Body):
     source: str = Field(min_length=2, max_length=300)
     classification: Literal["public", "internal", "confidential", "restricted"] = "internal"
     tags: list[str] = Field(default_factory=list, max_length=10)
+    memory_type: Literal["fact", "lesson", "decision", "preference"] = "fact"
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    expires_at: str | None = Field(default=None, max_length=40)
+    allow_personal_data: bool = False
+
+
+class MemoryRevision(Body):
+    title: str = Field(min_length=2, max_length=200)
+    content: str = Field(min_length=1, max_length=20000)
+    source: str = Field(min_length=2, max_length=300)
+    classification: Literal["public", "internal", "confidential", "restricted"] = "internal"
+    memory_type: Literal["fact", "lesson", "decision", "preference"] = "fact"
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    expires_at: str | None = Field(default=None, max_length=40)
+    allow_personal_data: bool = False
+    reason: str = Field(min_length=12, max_length=2000)
 
 
 class MemoryDecision(Body):
@@ -564,7 +584,17 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         return (
             _office(request)
             .memory.add_approved(
-                p.id, b["scope"], b["title"], b["content"], b["source"], b["classification"], b["tags"]
+                p.id,
+                b["scope"],
+                b["title"],
+                b["content"],
+                b["source"],
+                b["classification"],
+                b["tags"],
+                memory_type=b["memory_type"],
+                confidence=b["confidence"],
+                expires_at=b["expires_at"],
+                allow_personal_data=b["allow_personal_data"],
             )
             .to_dict()
         )
@@ -574,6 +604,16 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         record_id: str, body: MemoryDecision, request: Request, p: Principal = Operator
     ) -> dict[str, Any]:
         return _office(request).memory.decide(record_id, p.id, body.approve, body.reason).to_dict()
+
+    @app.post("/memory/{record_id}/revise", tags=["knowledge"])
+    def revise_memory(
+        record_id: str, body: MemoryRevision, request: Request, p: Principal = Operator
+    ) -> dict[str, Any]:
+        return _office(request).memory.revise(record_id, p.id, **body.model_dump()).to_dict()
+
+    @app.post("/memory/{record_id}/retire", tags=["knowledge"])
+    def retire_memory(record_id: str, body: ReasonBody, request: Request, p: Principal = Operator) -> dict[str, Any]:
+        return _office(request).memory.retire(record_id, p.id, body.reason).to_dict()
 
     # -- simulation chamber ----------------------------------------------------------------------
     @app.get("/simulations/scenarios", tags=["simulation"])
@@ -702,11 +742,11 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
 
     @app.post("/stations/{station}/grants/{agent_id}/{allow}", tags=["stations"])
     def station_grant(
-        station: str, agent_id: str, allow: bool, body: ReasonBody, request: Request, p: Principal = Operator
+        station: str, agent_id: str, allow: bool, body: StationGrantBody, request: Request, p: Principal = Operator
     ) -> dict[str, Any]:
         from agent_core.station_capabilities import grant
 
-        return grant(_office(request), p, station, agent_id, allow, body.reason)
+        return grant(_office(request), p, station, agent_id, allow, body.reason, body.mode)
 
     @app.post("/stations/{station}/probe", tags=["stations"], status_code=201)
     def station_probe(
@@ -715,7 +755,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
         request: Request,
         p: Principal = Operator,
     ) -> dict[str, Any]:
-        from agent_core.station_adapters import COMMAND, WEB_URL
+        from agent_core.station_adapters import WEB_URL, workbench_parameters
         from agent_core.station_capabilities import capability_block
         from agent_core.station_console import blocked_reason
 
@@ -726,7 +766,7 @@ def create_app(office: Office | None = None, settings: Settings | None = None) -
             "workbench": (
                 "station.terminal_check",
                 "station.workbench",
-                {"image": os.environ.get("OFFICE_WORKBENCH_IMAGE", ""), "command": COMMAND},
+                workbench_parameters(),
             ),
         }
         action, tool, params = actions[station]

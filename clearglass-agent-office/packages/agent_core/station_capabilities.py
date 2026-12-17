@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from agent_core import station_floor
 from agent_core.approvals import ApprovalError
 from agent_core.station_adapters import workbench_ready
-from agent_core.station_console import STATES, enabled, snapshot
+from agent_core.station_console import STATES, enabled, snapshot, telemetry
 
 if TYPE_CHECKING:
     from agent_core.approvals import Principal
@@ -23,14 +23,17 @@ if TYPE_CHECKING:
 
 STATIONS = {
     "console": ("COMPUTE", True, "Offline deterministic execution only"),
-    "intel_cab": ("FILES", True, "Existing scoped JSON dataset reads only"),
-    "core": ("MEMORY", True, "Existing memory-vault actions only"),
-    "dish": ("WEB", False, "Exact public URL only; operator approval and robots check"),
-    "studio": ("IMAGES", False, "Local procedural PNG only; no listing clearance"),
+    "intel_cab": ("FILES", True, "Scoped JSON dataset reads and optional private text workspace"),
+    "core": ("MEMORY", True, "Typed, scoped memory with expiry and governed access"),
+    "dish": ("WEB", False, "Owner-reviewed HTTPS domains; exact approval, robots, cache and URL audit"),
+    "studio": ("IMAGES", False, "Procedural PNGs, structural analysis and term screening; listing hold"),
     "workbench": ("TERMINAL", False, "Fixed command only; reviewed local image required"),
 }
 ACTION_STATIONS = {
     "leads.research": "intel_cab",
+    "station.file_read": "intel_cab",
+    "station.file_write": "intel_cab",
+    "memory.read": "core",
     "memory.write_task": "core",
     "memory.propose_long_term": "core",
     "research.collect": "dish",
@@ -39,6 +42,7 @@ ACTION_STATIONS = {
     "tests.run_sandbox": "workbench",
     "station.web_read": "dish",
     "station.image_generate": "studio",
+    "station.image_analyze": "studio",
     "station.terminal_check": "workbench",
 }
 KEY = "stations.capabilities.v1"
@@ -84,6 +88,11 @@ def inventory(office: Office) -> dict:
                 if probe
                 and event["payload"].get("action_type") == probe
                 and event["seq"] > item.get("activation_seq", 0)
+                and not (
+                    name == "dish"
+                    and event["event_type"] == "action.executed"
+                    and str(event["payload"].get("summary", "")).startswith("Cached")
+                )
             ),
             None,
         )
@@ -109,6 +118,9 @@ def inventory(office: Office) -> dict:
                 "grant_source": "floor" if plan else "operator",
                 "placed": _placed(name, plan),
                 "usage": None,
+                "intel_modes": item.get("modes", {}) if name == "intel_cab" else None,
+                "telemetry": telemetry(office) if name == "console" and enabled() else None,
+                "budget": office.executor.console_budget.status() if name == "console" and enabled() else None,
                 "cancellation_verified": False,
             }
         )
@@ -173,12 +185,16 @@ def configure(office: Office, principal: Principal, station: str, status: str, r
     return inventory(office)
 
 
-def grant(office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str) -> dict:
+def grant(
+    office: Office, principal: Principal, station: str, agent_id: str, allow: bool, reason: str, mode: str = "read_only"
+) -> dict:
     _operator(principal, reason)
     if station_floor.active(office) is not None:
         raise ApprovalError("a floor plan is saved: place the prop in the agent's room instead of granting")
     if station not in STATIONS or station == "console" or office.agent(agent_id) is None:
         raise ApprovalError("unknown agent or non-Console station")
+    if mode not in {"read_only", "read_write"} or (station != "intel_cab" and mode != "read_only"):
+        raise ApprovalError("invalid station grant mode")
     with office.store.lock:
         state = _state(office)
         item = dict(state.get(station, {}))
@@ -192,10 +208,17 @@ def grant(office: Office, principal: Principal, station: str, agent_id: str, all
             "human",
             "station.grant_changed",
             station,
-            {"agent_id": agent_id, "allow": allow, "reason": reason},
+            {"agent_id": agent_id, "allow": allow, "reason": reason, "mode": mode if station == "intel_cab" else None},
             "high",
         )
         item["grants"] = sorted(grants)
+        if station == "intel_cab":
+            modes = dict(item.get("modes", {}))
+            if allow:
+                modes[agent_id] = mode
+            else:
+                modes.pop(agent_id, None)
+            item["modes"] = modes
         state[station] = item
         office.store.set_state(KEY, state)
     return inventory(office)
@@ -219,4 +242,8 @@ def capability_block(office: Office, agent_id: str, action_type: str) -> str | N
         return station_floor.scope_block(plan, agent_id, station)
     if agent_id not in item.get("grants", []):
         return f"{station}: agent has no station grant"
+    if action_type == "station.file_write" and item.get("modes", {}).get(agent_id) != "read_write":
+        return "intel_cab: agent has no read-write station grant"
+    if action_type in {"station.file_read", "station.file_write"} and not os.environ.get("OFFICE_INTEL_WORKSPACE"):
+        return "intel_cab: private workspace is not configured"
     return None
