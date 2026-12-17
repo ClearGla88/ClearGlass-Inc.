@@ -46,7 +46,8 @@ from agent_core.sandbox_runner import SandboxRunner
 from agent_core.skills import HANDLERS
 from agent_core.station_adapters import HANDLERS as STATION_HANDLERS
 from agent_core.station_capabilities import capability_block
-from agent_core.station_console import blocked_reason, enabled as stations_enabled
+from agent_core.station_console import blocked_reason
+from agent_core.station_console import enabled as stations_enabled
 from agent_core.store import Store
 from agent_core.util import Clock, IdFactory, parse_iso, random_ids
 from agent_core.workflow import WorkflowEngine, WorkflowError
