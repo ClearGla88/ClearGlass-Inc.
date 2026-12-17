@@ -177,9 +177,7 @@ class AuditLedger:
             cols = [d[0] for d in cur.description]
             return [self._decode(dict(zip(cols, r, strict=True))) for r in cur.fetchall()]
 
-    def count(
-        self, event_type: str | None = None, *, since: str | None = None, before: str | None = None
-    ) -> int:
+    def count(self, event_type: str | None = None, *, since: str | None = None, before: str | None = None) -> int:
         """Count recorded events, optionally in a half-open ISO UTC interval."""
         clauses, args = [], []
         if event_type:
