@@ -45,6 +45,8 @@ from agent_core.providers import OfflineProvider, TextProvider
 from agent_core.sandbox_runner import SandboxRunner
 from agent_core.skills import HANDLERS
 from agent_core.station_adapters import HANDLERS as STATION_HANDLERS
+from agent_core.station_capabilities import capability_block
+from agent_core.station_console import blocked_reason, enabled as stations_enabled
 from agent_core.store import Store
 from agent_core.util import Clock, IdFactory, parse_iso, random_ids
 from agent_core.workflow import WorkflowEngine, WorkflowError
@@ -99,7 +101,7 @@ class Office:
         for action_type, handler in (*HANDLERS.items(), *REVENUE_HANDLERS.items(), *STATION_HANDLERS.items()):
             self.tools.register(action_type, handler)
         self.vault = SecretVault(env)
-        self.memory = MemoryVault(self.store, self.clock, self.ids, self.log)
+        self.memory = MemoryVault(self.store, self.clock, self.ids, self.log, self._memory_gate)
         self.desk = ApprovalDesk(self)
         self.executor = GovernedExecutor(self)
         self.workflows = WorkflowEngine(self)
@@ -107,6 +109,20 @@ class Office:
         self.provider: TextProvider = provider or OfflineProvider()
         self.revenue = RevenueDesk(self)
         self._bootstrap()
+
+    def _memory_gate(self, agent: Agent, action: str) -> str | None:
+        if not stations_enabled():
+            return None
+        reason = blocked_reason(self) or capability_block(self, agent.id, action)
+        if reason:
+            return reason
+        required = {"memory.read": "read", "memory.write_task": "write", "memory.propose_long_term": "propose"}[action]
+        if (
+            "memory.vault" not in agent.tools
+            or LEVEL_ORDER.get(agent.permissions.get("memory", "none"), 0) < LEVEL_ORDER[required]
+        ):
+            return "core: matching memory tool and domain grant required"
+        return None
 
     # -- audit ------------------------------------------------------------------
 

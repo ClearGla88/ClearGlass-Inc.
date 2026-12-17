@@ -63,6 +63,7 @@
     "data.update_internal":      {"domain": "data",       "level": "write",   "tier": "medium",   "verify": "artifact"},
     "data.export":               {"domain": "data",       "level": "execute", "tier": "high",     "verify": "receipt", "external": true},
     "data.delete":               {"domain": "data",       "level": "execute", "tier": "critical", "verify": "receipt"},
+    "memory.read": {"domain":"memory","level":"read","tier":"low","verify":"artifact"},
     "memory.write_task":         {"domain": "memory",     "level": "write",   "tier": "low",      "verify": "artifact"},
     "memory.propose_long_term":  {"domain": "memory",     "level": "propose", "tier": "low",      "verify": "artifact"},
     "message.internal":          {"domain": "messaging",  "level": "write",   "tier": "low",      "verify": "artifact"},
