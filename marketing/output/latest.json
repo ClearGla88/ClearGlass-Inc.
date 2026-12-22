@@ -1,9 +1,0 @@
-{
-  "run_utc": "2026-04-22T14:53:16+00:00",
-  "pillar": "brand",
-  "facebook_enabled": true,
-  "facebook_ready": false,
-  "page_id_present": false,
-  "token_present": false,
-  "output_dir": "marketing/output"
-}
