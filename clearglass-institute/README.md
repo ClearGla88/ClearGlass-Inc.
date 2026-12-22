@@ -4,7 +4,7 @@
 
 An execution-ready package for incorporating ClearGlass Institute as an Ontario not-for-profit corporation, and a checker that stops these files from claiming more than has happened.
 
-Current state: [`STATUS.md`](STATUS.md). How far each legal rule was verified: [`LEGAL_VERIFICATION.md`](LEGAL_VERIFICATION.md). What is still open: [`package/13_OPEN_QUESTIONS.md`](package/13_OPEN_QUESTIONS.md). What was taken from the owner's kit of 2026-11-14, and what was not: [`OWNER_KIT_2026-11-14.md`](OWNER_KIT_2026-11-14.md). Where each phase of the owner's prompt of 2026-11-15 went: [`OWNER_PROMPT_2026-11-15.md`](OWNER_PROMPT_2026-11-15.md).
+Current state: [`STATUS.md`](STATUS.md). How far each legal rule was verified: [`LEGAL_VERIFICATION.md`](LEGAL_VERIFICATION.md). What is still open: [`package/13_OPEN_QUESTIONS.md`](package/13_OPEN_QUESTIONS.md). What was taken from the owner's kit of 2026-11-14, and what was not: [`OWNER_KIT_2026-11-14.md`](OWNER_KIT_2026-11-14.md). Where each phase of the owner's prompt of 2026-11-15 went: [`OWNER_PROMPT_2026-11-15.md`](OWNER_PROMPT_2026-11-15.md). What the owner's revised kit of 2026-12-22 changed, and what it did not: [`OWNER_KIT_2026-12-22.md`](OWNER_KIT_2026-12-22.md).
 
 ## The package, in order
 
@@ -29,6 +29,7 @@ Current state: [`STATUS.md`](STATUS.md). How far each legal rule was verified: [
 | 17 | [`package/17_COMPLIANCE_DASHBOARD.md`](package/17_COMPLIANCE_DASHBOARD.md) | Every obligation with its authority, due date, risk, evidence and owner |
 | 18 | [`package/18_FIRST_POLICY_DRAFTS.md`](package/18_FIRST_POLICY_DRAFTS.md) | Privacy, gift acceptance, and AI use and transparency policies |
 | 19 | [`package/19_COUNSEL_BRIEF.md`](package/19_COUNSEL_BRIEF.md) | The Path A or B decision for counsel: the facts, the two paths side by side, twelve numbered questions, and a cover note |
+| 20 | [`package/20_INDEPENDENT_DIRECTORS.md`](package/20_INDEPENDENT_DIRECTORS.md) | Finding the two independent directors: why two, the independence screen, the board profile, what to tell candidates, a questionnaire and a first-approach note |
 
 Supporting files: `data/status.json` (the record of what has happened), `data/legal_claims.json` (the source register), `tools/institute_kit.py` (the checker and generator, Python standard library only), `tests/test_institute_kit.py`.
 

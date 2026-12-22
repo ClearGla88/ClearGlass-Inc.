@@ -67,14 +67,15 @@ Each tag marks something a person still has to confirm, review or decide. The de
 | `package/09_14_DAY_EXECUTION_PLAN.md` | 1 | 0 | 2 |
 | `package/10_90_DAY_OPERATING_PLAN.md` | 0 | 1 | 2 |
 | `package/11_RISK_AND_COMPLIANCE_REGISTER.md` | 0 | 3 | 2 |
-| `package/13_OPEN_QUESTIONS.md` | 15 | 21 | 20 |
+| `package/13_OPEN_QUESTIONS.md` | 16 | 22 | 21 |
 | `package/14_STRUCTURE_AND_CHARITY_DESIGNATION.md` | 0 | 11 | 1 |
 | `package/15_DOCUMENT_AND_POLICY_INVENTORY.md` | 5 | 1 | 1 |
 | `package/16_REGISTRATIONS_PEOPLE_AND_FUNDRAISING.md` | 13 | 3 | 2 |
 | `package/17_COMPLIANCE_DASHBOARD.md` | 13 | 0 | 0 |
 | `package/18_FIRST_POLICY_DRAFTS.md` | 0 | 4 | 2 |
 | `package/19_COUNSEL_BRIEF.md` | 1 | 0 | 1 |
-| **Total** | **65** | **62** | **52** |
+| `package/20_INDEPENDENT_DIRECTORS.md` | 3 | 3 | 2 |
+| **Total** | **69** | **66** | **55** |
 
 ## Compliance dates
 

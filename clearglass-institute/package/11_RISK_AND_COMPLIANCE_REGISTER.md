@@ -24,7 +24,7 @@ Owners are roles until the directors are named.
 |---|---|---|---|---|---|---|---|
 | 6 | **Wrong corporate footing.** Filing as an ordinary non-profit with purposes that make the Institute a charitable corporation under Ontario law [L-29], with a tax gap before registration [L-23] | High | High | Written legal and tax advice before filing; board decision between Path A and Path B recorded | Founder | Once, before filing | Advice letter; decision in the minutes |
 | 7 | **Name refused.** "Institute" is restricted for a body that may be taken for a post-secondary institution [L-09]; similarity to ClearGlass Inc. [L-10]; no number name is available on incorporation [L-11] | Medium | Medium | Counsel's view before the name search; alternates that drop the restricted word; consent from ClearGlass Inc. | Founder | Once, before the search | Advice; consent; search report |
-| 8 | **Director shortage.** Fewer than three willing, qualified individuals [L-01] [L-02] | High | High | Confirm three before any spending; hold one alternate candidate; do not file with fewer | Founder | Weekly until filing | Three signed consents |
+| 8 | **Director shortage.** Fewer than three willing, qualified individuals [L-01] [L-02] | High | High | Confirm three before any spending; hold one alternate candidate; do not file with fewer; search and screen as in doc 20 | Founder | Weekly until filing | Three signed consents |
 | 9 | **Default by-laws apply, or the first directors' term lapses.** No by-law within 60 days [L-18]; no election at the first members' meeting [L-31] | Low | Medium | Organizational meeting in the first week; members' resolution signed the same day | Chair | Once; calendar reminder at day 30 | Signed minutes and resolution |
 
 ## C. Governance
