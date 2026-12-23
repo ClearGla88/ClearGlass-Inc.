@@ -1,0 +1,18 @@
+Subject: {{ brand }} report for {{ r.domain }}: risk score {{ r.score }}/100
+
+Hi,
+
+Your {{ brand }} report for {{ r.domain }} is attached. Risk score: {{ r.score }}/100{% if before %}, compared with {{ before.score }}/100 on {{ before.scanned_at[:10] }}{% endif %}.
+{% if before %}
+New since last time: {% for f in new %}{{ f.title }}{{ "; " if not loop.last }}{% else %}nothing{% endfor %}.
+Fixed since last time: {% for f in fixed %}{{ f.title }}{{ "; " if not loop.last }}{% else %}nothing{% endfor %}.
+{% endif %}
+{% if r.findings %}Fix these first:
+{% for f in r.findings[:3] %}{{ loop.index }}. {{ f.title }}
+{% endfor %}{% else %}The checks that ran found nothing to fix.
+{% endif %}{% if r.not_checked %}
+Not checked this time: {{ r.not_checked|join(", ") }}. The report says why.
+{% endif %}
+Want to go through it together? Book a time here: {{ booking }}
+
+{{ sender }}

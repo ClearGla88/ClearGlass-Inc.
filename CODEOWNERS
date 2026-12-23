@@ -1,0 +1,49 @@
+# CODEOWNERS — ClearGlass Inc.
+#
+# Each line maps a file pattern to one or more GitHub user/team owners.
+# The LAST matching rule wins. Owners are required reviewers for any PR
+# touching their paths. This file is itself IP-sensitive: changes require
+# the organisation owner's approval.
+
+# ── Default: everything requires the org owner ──────────────────────────────
+*                               @ClearGla88
+
+# ── Legal & IP documents ────────────────────────────────────────────────────
+/legal/                         @ClearGla88
+/LICENSE                        @ClearGla88
+/NOTICE                         @ClearGla88
+/SECURITY.md                    @ClearGla88
+/CONTRIBUTING.md                @ClearGla88
+/TRADEMARKS.md                  @ClearGla88
+/docs/IP-POLICY.md              @ClearGla88
+/docs/PROVENANCE.md             @ClearGla88
+
+# ── System prompts & AI agent configuration (trade secrets) ─────────────────
+/prompts/                       @ClearGla88
+/agents/                        @ClearGla88
+
+# ── ARTEMIS system: agents, bots, workflow, generated provenance ────────────
+/agents/artemis_command_system/ @ClearGla88
+/agents/artemis_ip_guardian/    @ClearGla88
+/operations/artemis/            @ClearGla88
+
+# ── Artemis blueprint design documents ──────────────────────────────────────
+/docs/                          @ClearGla88
+/*.md                           @ClearGla88
+
+# ── GitHub Actions workflows (supply-chain attack surface) ───────────────────
+/.github/workflows/             @ClearGla88
+/.github/CODEOWNERS             @ClearGla88
+
+# ── Python source: bots and automation scripts ───────────────────────────────
+/bots/                          @ClearGla88
+/scripts/                       @ClearGla88
+
+# ── Infrastructure as Code ───────────────────────────────────────────────────
+/infra/                         @ClearGla88
+
+# ── Investor materials ───────────────────────────────────────────────────────
+/investors/                     @ClearGla88
+
+# ── Downloadable tools ───────────────────────────────────────────────────────
+/downloads/                     @ClearGla88

@@ -1,0 +1,55 @@
+# {{ brand }} security report
+
+**Prepared for:** {{ client|clean }}
+**Domain:** {{ r.domain }}
+**Scanned:** {{ r.scanned_at }}
+**Risk score:** {{ r.score }} / 100 (higher means more exposed)
+
+{% if r.score >= 60 %}Several serious gaps are open. Start with the first two fixes this week.{% elif r.score >= 25 %}A few gaps need attention. The fixes below are in priority order.{% elif r.findings %}Only minor items turned up. They are listed in priority order.{% else %}None of the checks that ran found a problem.{% endif %}{% if r.not_checked %} Some checks could not run, so read "Not checked" before relying on this score.{% endif %}
+
+## Top 5 fixes
+{% for f in r.findings[:5] %}
+### {{ loop.index }}. {{ f.title|clean }}
+**Severity:** {{ f.severity }}. {{ f.why|clean }}
+**Fix:** {{ f.fix|clean }}
+{% else %}
+Nothing to fix from the checks that ran.
+{% endfor %}
+---
+
+## All findings
+
+| Severity | Finding | Fix |
+|---|---|---|
+{% for f in r.findings %}| {{ f.severity }} | {{ f.title|clean }} | {{ f.fix|clean }} |
+{% endfor %}
+
+## What we observed
+
+| Check | Result |
+|---|---|
+{% for k, v in r.facts.items() %}| {{ k|clean }} | {{ v|clean }} |
+{% endfor %}
+
+## Not checked
+
+{% for k, v in r.not_checked.items() %}- **{{ k }}:** {{ v|clean }}
+{% endfor %}{% if "ports" not in r.checks %}- **Open ports:** not run. No IP addresses were listed on the signed authorization.
+{% endif %}{% if "breach exposure" not in r.checks %}- **Breach exposure:** not run. The domain is not yet verified with Have I Been Pwned.
+{% endif %}{% if not r.not_checked and "ports" in r.checks and "breach exposure" in r.checks %}- Every check ran.
+{% endif %}
+
+## How we checked
+
+- Public DNS lookups: SPF, DMARC, MX, and DKIM at common selector names.
+- One secure connection to {{ r.domain }} on port 443 to read the certificate. The TLS grade is our own: A is TLS 1.3 with a certificate valid for 30 days or more, B is the same on TLS 1.2, C is a certificate that expires within 30 days, F is an untrusted or failed connection. It is not an SSL Labs grade.
+- One request each to https://{{ r.domain }}/ and http://{{ r.domain }}/ to read the home page's response headers.
+{% if "ports" in r.checks %}- Shodan's published data for the IP addresses you listed. Data credited to Shodan.
+{% endif %}{% if "breach exposure" in r.checks %}- Have I Been Pwned's domain search for {{ r.domain }}, which you verified.
+{% endif %}- Nothing was probed for weaknesses, attacked, or logged into.
+- The risk score adds {{ weights.critical }} points per critical finding, {{ weights.high }} per high, {{ weights.medium }} per medium and {{ weights.low }} per low, capped at 100. It measures what these checks found. It is not a certification or a guarantee.
+{% if booking %}
+## Next step
+
+Book a call to go through these fixes with us: [{{ booking }}]({{ booking }})
+{% endif %}

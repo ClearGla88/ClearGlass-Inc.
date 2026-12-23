@@ -1,0 +1,7 @@
+{
+  "name": "clearglass-browser-audit",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}

@@ -1,0 +1,45 @@
+name: AEGISHUD
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  AEGISHUD:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: AEGIS HUD
+        UILaunchScreen: {}
+        NSCameraUsageDescription: AEGIS uses the camera to render local face and world tracking. Camera and face data are not saved or transmitted.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.clearglassinc.aegishud
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  AEGISHUDTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: AEGISHUD
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.clearglassinc.aegishud.tests
+schemes:
+  AEGISHUD:
+    build:
+      targets:
+        AEGISHUD: all
+        AEGISHUDTests: [test]
+    test:
+      targets: [AEGISHUDTests]

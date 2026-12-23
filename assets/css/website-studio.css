@@ -1,0 +1,90 @@
+:root {
+  color-scheme: dark;
+  --ground: #101818;
+  --panel: #192423;
+  --ink: #f1f4ee;
+  --muted: #c1ceca;
+  --accent: #b8ebcb;
+  --line: #465956;
+  --space: clamp(2.6rem, 6vw, 6rem);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 87rem;
+  padding-inline: clamp(1.15rem, 6vw, 6rem);
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.6 system-ui, sans-serif;
+}
+a { color: var(--accent); text-underline-offset: .25em; }
+a:hover { color: white; }
+:focus-visible { outline: 3px solid #ffd583; outline-offset: 4px; }
+.skip { position: absolute; top: -6rem; z-index: 2; padding: .6rem; background: var(--ground); }
+.skip:focus { top: .5rem; }
+header, footer, nav, figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.4rem; }
+header, footer { justify-content: space-between; padding-block: 1rem; }
+nav a, footer a { padding-block: .55rem; }
+.brand, nav a { text-decoration: none; }
+.brand { color: var(--ink); font: bold 1.5rem Georgia, serif; }
+.brand small { font: .8rem system-ui, sans-serif; }
+main > section, .pair, footer { border-top: 1px solid var(--line); }
+section { padding-block: var(--space); }
+h1, h2 { font: 400 clamp(2rem, 4.4vw, 4rem)/1.06 Georgia, serif; letter-spacing: -.04em; margin: .3em 0; text-wrap: balance; }
+h1 { font-size: clamp(3.1rem, 6.1vw, 6.5rem); }
+h1 em { color: var(--accent); }
+h3, dt { font-size: 1.13rem; margin: 0; }
+p, dd { max-width: 66ch; color: var(--muted); }
+.label, figcaption { font: 600 .76rem/1.55 ui-monospace, monospace; letter-spacing: .09em; color: var(--accent); }
+.label { text-transform: uppercase; margin: 0; }
+.intro { max-width: 47ch; font-size: 1.15rem; }
+.button {
+  display: inline-flex; gap: 1.7rem; align-items: center; margin-block: .6rem;
+  padding: .8rem 1.2rem; border-radius: .3rem; background: var(--accent);
+  color: #13271f; font-weight: 650; text-decoration: none; transition: background .18s;
+}
+.button:hover { background: #e1f8e7; color: #10261b; }
+.hero, .cards, .steps, .pair { display: grid; gap: 1.4rem; }
+.hero { align-items: center; }
+figure { margin: 0; border: 1px solid var(--line); background: #142120; }
+.specimen {
+  position: relative; overflow: hidden; height: clamp(15rem, 27vw, 27rem);
+  background-image: linear-gradient(#293936 1px, transparent 1px), linear-gradient(90deg,#293936 1px, transparent 1px);
+  background-size: 2rem 2rem;
+}
+.plane {
+  position: absolute; top: 44%; left: 50%; width: 52%; aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotateX(56deg) rotateZ(-38deg);
+  border: 1px solid #a1d0bf; border-radius: 8%; background: linear-gradient(140deg,#afddcaaa,#497b7477 70%,#709b9455);
+  box-shadow: 0 4px 0 #537970;
+}
+.middle { top: 52%; }
+.base { top: 60%; }
+.face::after { content: ''; position: absolute; inset: 14%; border: 1px solid #d4f5e4; border-radius: 5%; }
+figcaption { justify-content: space-between; padding: .8rem 1rem; border-top: 1px solid var(--line); }
+figcaption span { color: var(--muted); font-weight: 400; }
+.pair { gap: 0; }
+.cards, .steps { margin-top: 2rem; }
+.cards article, .inquiry { background: var(--panel); border: 1px solid var(--line); padding: clamp(1.2rem, 3vw, 2.4rem); }
+.cards p, .steps p { margin-bottom: 0; }
+.steps { padding-left: 1.8rem; column-gap: 2.4rem; }
+.steps li::marker { font: .85rem ui-monospace, monospace; color: var(--accent); }
+dl { margin-top: 2rem; }
+dt { font-weight: 650; border-top: 1px solid var(--line); padding-top: 1rem; }
+dd { margin: .3rem 0 1rem; }
+.inquiry { margin-bottom: var(--space); }
+.address { overflow-wrap: anywhere; }
+@supports (backdrop-filter: blur(2px)) {
+  .face { backdrop-filter: blur(2px); }
+}
+@media (min-width: 46rem) {
+  .hero { grid-template-columns: 1.12fr 1fr; gap: 4%; }
+  .pair, .cards { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2rem; }
+  .steps { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 45.99rem) { .pair section + section { padding-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .plane { background: #466960; backdrop-filter: none; }
+  .face { background: #64877a; }
+}
