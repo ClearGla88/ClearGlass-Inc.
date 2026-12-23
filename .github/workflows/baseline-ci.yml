@@ -1,0 +1,229 @@
+# Baseline CI — the checks the current repository tree can actually run.
+#
+# It runs on every pull request; the other workflows in .github/workflows/
+# cover specific subtrees. The ~76 workflow files at the repository root were
+# uploaded flat (outside .github/workflows/) and are inert; most reference
+# directories that are not in this tree. See README.md, "Repository status".
+#
+# Security posture: read-only token, no secrets, no pull_request_target, no
+# writes, credentials not persisted in the checkout. Action pins below are
+# reused from SHA pins already present in this repository's workflow files.
+name: Baseline CI
+
+on:
+  pull_request:
+  # Merge queue: GitHub builds main + the queued PRs on a temporary
+  # gh-readonly-queue/* ref and waits for this workflow's checks there.
+  # merge_group ignores paths filters, which is why only this unfiltered
+  # workflow listens for it. See docs/MERGE_QUEUE.md.
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Block email exports, bytecode, build output, env files, keys, credentials, unlisted office documents
+        run: python3 tools/repo_hygiene.py
+
+  workflow-security:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install zizmor
+        run: python -m pip install zizmor==1.32.0
+      # Static analysis of the workflows GitHub actually runs: unpinned actions,
+      # excessive token permissions, template injection, credential persistence.
+      # Offline mode needs no token. Root-level *.yml files are inert and are
+      # not scanned; review them with this tool before moving any into place.
+      - name: Audit active workflows
+        run: zizmor --offline --format github .github/workflows/
+
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the floor declared in pyproject.toml; 3.13 is current.
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install pinned test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Lint (syntax errors and pyflakes only)
+        # The broader rule set reports pre-existing style findings; gate on correctness.
+        run: |
+          python -m pip install ruff==0.16.9
+          ruff check --select E9,F .
+      - name: Compile every tracked Python file
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+      - name: Tests
+        run: python -m pytest -q
+      - name: SEO validation (robots.txt, sitemaps, homepage metadata)
+        run: python tools/validate_seo.py
+      - name: Content agent smoke run
+        run: >-
+          python content_agent.py --seed content_seed.example.json
+          --output "$RUNNER_TEMP/content-brief.md"
+          --json-output "$RUNNER_TEMP/content-brief.json"
+      - name: Agent-army orchestrator smoke run
+        run: python orchestrator.py --request "Audit CI reliability" --format json > "$RUNNER_TEMP/plan.json"
+
+  sentinel-workspace:
+    name: Sentinel workspace core (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Syntax check (static files ship without a build step)
+        run: |
+          node --check sentinel-workspace/core.js
+          node --check sentinel-workspace/app.js
+          node --check sentinel-workspace/layout-worker.js
+      - name: Core unit tests (no dependencies)
+        run: node --test tests/sentinel_workspace/core.test.mjs
+
+  rust:
+    name: Rust (clearglass-agent-crypto)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Toolchain the crate was verified with; Cargo.toml declares rust-version 1.87.
+      RUSTUP_TOOLCHAIN: "1.97.0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  aegis-glass:
+    name: Aegis Glass (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: aegis-glass
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # 22.18+ runs the TypeScript tests directly (type stripping).
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: aegis-glass/package-lock.json
+      - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npx next build
+      - name: HTTP smoke test against the demo server
+        run: |
+          AEGIS_MODE=demo npx next start -p 3100 > "$RUNNER_TEMP/aegis.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3100/ && break; sleep 1; done
+          node scripts/smoke.ts http://localhost:3100 || { cat "$RUNNER_TEMP/aegis.log"; exit 1; }
+      - name: Production mode refuses to start without adapters
+        run: |
+          npx next start -p 3101 > "$RUNNER_TEMP/prod.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -s -o /dev/null http://localhost:3101/ && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3101/api/media/x.y)" = "503"
+      - name: Schema guarantees (append-only, row-level security)
+        run: bash scripts/check-schema.sh
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  # The one check to mark as required in branch protection or a ruleset.
+  # Its name stays stable while the jobs above change, and it fails when any
+  # needed job failed, was cancelled, or was unexpectedly skipped. Only
+  # dependency-review may be skipped on push, merge_group or workflow_dispatch.
+  # tests/test_merge_gate.py enforces both job inclusion and result handling.
+  merge-gate:
+    name: Merge gate
+    if: always()
+    needs:
+      - hygiene
+      - workflow-security
+      - python
+      - sentinel-workspace
+      - rust
+      - aegis-glass
+      - dependency-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require success except for explicitly allowed dependency-review skips
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          event = os.environ["GITHUB_EVENT_NAME"]
+          bad = {name: job["result"] for name, job in needs.items()
+                 if job["result"] != "success"
+                 and not (name == "dependency-review"
+                          and event in ("push", "merge_group", "workflow_dispatch")
+                          and job["result"] == "skipped")}
+          for name, job in sorted(needs.items()):
+              print(f"{name}: {job['result']}")
+          if bad:
+              print(f"::error title=Merge gate::blocked by {', '.join(sorted(bad))}")
+              sys.exit(1)
+          print("Merge gate: all required jobs passed.")
+          PY

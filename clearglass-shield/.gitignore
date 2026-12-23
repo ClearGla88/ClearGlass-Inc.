@@ -1,0 +1,11 @@
+# Secrets, client data and generated output never go into git.
+.env
+.venv/
+__pycache__/
+data/
+clients/
+out/
+dist/
+*.csv
+*.eml
+*.pdf

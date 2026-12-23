@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<title>Sentinel Core · Site Graph Analysis Workspace — ClearGlass Inc.</title>
+<meta name="description" content="Sentinel Core is an evidence-linked analysis workspace for the ClearGlass website’s own link graph: every entity and relationship traces to a source line at a specific commit.">
+<meta name="theme-color" content="#05070f">
+<link rel="icon" type="image/png" href="favicon-32.png" sizes="32x32">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Orbitron:wght@700&display=swap">
+<link rel="stylesheet" href="sentinel-core/styles.css">
+<script type="module" src="sentinel-core/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#graph-stage">Skip to graph</a>
+<div class="app" id="app" data-phase="loading">
+
+  <header class="cmdbar" aria-label="Command bar">
+    <a class="brand" href="index.html" title="Back to ClearGlass">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span class="brand-text"><span class="brand-name">Sentinel Core</span><span class="brand-sub">ClearGlass analysis workspace</span></span>
+    </a>
+    <dl class="cmd-meta">
+      <div class="meta-item hide-sm"><dt>Workspace</dt><dd>Site structure</dd></div>
+      <div class="meta-item"><dt>Dataset</dt><dd><span id="ds-title">Loading…</span> <span class="chip" id="ds-kind"></span></dd></div>
+      <div class="meta-item hide-sm"><dt>Freshness</dt><dd id="ds-fresh">—</dd></div>
+      <div class="meta-item"><dt><label for="snapshot-select">Snapshot</label></dt><dd><select id="snapshot-select" disabled></select></dd></div>
+    </dl>
+    <div class="cmd-search" role="search">
+      <label for="search" class="sr-only">Search entities</label>
+      <input id="search" type="search" placeholder="Search entities" autocomplete="off" spellcheck="false"
+        role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-keyshortcuts="/">
+      <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      <ul id="search-results" class="search-results" role="listbox" aria-label="Matching entities" hidden></ul>
+    </div>
+    <div class="cmd-status" id="proc-status" role="status" aria-live="polite"><span class="status-dot" data-state="busy"></span><span id="proc-text">Loading dataset…</span></div>
+    <button class="btn btn-ghost" id="btn-palette" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">Commands <kbd>Ctrl K</kbd></button>
+  </header>
+
+  <aside class="panel-left" id="panel-left" aria-label="Search, filters and saved views">
+    <div class="sheet-head only-compact"><h2>Filters &amp; views</h2><button class="btn btn-ghost" type="button" data-close-sheet="panel-left">Close</button></div>
+    <div id="left-body" class="panel-scroll"></div>
+  </aside>
+
+  <main class="center" id="center">
+    <details class="metrics-strip" id="metrics-strip" open>
+      <summary><span>View metrics</span><span class="metrics-scope" id="metrics-scope"></span></summary>
+      <div id="metrics-body" class="metrics-body"></div>
+    </details>
+    <div class="tabs" role="tablist" aria-label="Analysis views" id="center-tabs">
+      <button role="tab" id="tabbtn-graph" aria-controls="tab-graph" aria-selected="true" type="button">Graph</button>
+      <button role="tab" id="tabbtn-timeline" aria-controls="tab-timeline" aria-selected="false" tabindex="-1" type="button">Timeline</button>
+      <button role="tab" id="tabbtn-tables" aria-controls="tab-tables" aria-selected="false" tabindex="-1" type="button">Tables</button>
+      <button role="tab" id="tabbtn-method" aria-controls="tab-method" aria-selected="false" tabindex="-1" type="button">Method</button>
+    </div>
+    <section class="tabpanel tab-graph" role="tabpanel" id="tab-graph" aria-labelledby="tabbtn-graph">
+      <div class="stage" id="graph-stage" tabindex="0" role="application" aria-roledescription="graph" aria-label="Link graph" aria-describedby="graph-help">
+        <canvas id="graph-canvas" aria-hidden="true"></canvas>
+        <div class="graph-toolbar" role="toolbar" aria-label="Graph tools" id="graph-toolbar"></div>
+        <div class="graph-legend" id="legend"></div>
+        <div class="graph-overlay" id="graph-overlay" hidden></div>
+        <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+        <p id="graph-help" class="sr-only">Arrow keys move the selection to the connected entity in that direction. Enter opens the inspector, Escape clears the selection, F fits the view, plus and minus zoom, 1 and 2 focus on one- or two-hop neighbourhoods, 0 ends focus. The entity list in the search box and the Tables tab give the same data without the canvas.</p>
+      </div>
+      <div class="sr-only" aria-live="polite" id="announcer"></div>
+    </section>
+    <section class="tabpanel" role="tabpanel" id="tab-timeline" aria-labelledby="tabbtn-timeline" hidden></section>
+    <section class="tabpanel" role="tabpanel" id="tab-tables" aria-labelledby="tabbtn-tables" hidden></section>
+    <section class="tabpanel" role="tabpanel" id="tab-method" aria-labelledby="tabbtn-method" hidden></section>
+  </main>
+
+  <aside class="inspector" id="inspector" aria-label="Inspector">
+    <div class="sheet-head only-compact">
+      <button class="sheet-grip" type="button" id="inspector-grip" aria-controls="inspector" aria-expanded="true" aria-label="Expand or collapse inspector"></button>
+      <h2>Inspector</h2>
+      <button class="btn btn-ghost" type="button" data-close-sheet="inspector">Close</button>
+    </div>
+    <div id="inspector-body" class="panel-scroll"></div>
+  </aside>
+
+  <section class="drawer" id="drawer" aria-label="Findings, jobs and logs" data-open="false">
+    <div class="drawer-bar">
+      <div class="tabs tabs-sm" role="tablist" aria-label="Drawer" id="drawer-tabs">
+        <button role="tab" id="dtab-findings" aria-controls="dpanel-findings" aria-selected="true" type="button">Findings <span class="count" id="count-findings">0</span></button>
+        <button role="tab" id="dtab-jobs" aria-controls="dpanel-jobs" aria-selected="false" tabindex="-1" type="button">Analysis jobs</button>
+        <button role="tab" id="dtab-validation" aria-controls="dpanel-validation" aria-selected="false" tabindex="-1" type="button">Validation <span class="count" id="count-validation">0</span></button>
+        <button role="tab" id="dtab-log" aria-controls="dpanel-log" aria-selected="false" tabindex="-1" type="button">Event log</button>
+      </div>
+      <button class="btn btn-ghost drawer-toggle" id="drawer-toggle" type="button" aria-controls="drawer" aria-expanded="false">Show</button>
+    </div>
+    <div class="drawer-body">
+      <div role="tabpanel" id="dpanel-findings" aria-labelledby="dtab-findings" class="panel-scroll"></div>
+      <div role="tabpanel" id="dpanel-jobs" aria-labelledby="dtab-jobs" class="panel-scroll" hidden></div>
+      <div role="tabpanel" id="dpanel-validation" aria-labelledby="dtab-validation" class="panel-scroll" hidden></div>
+      <div role="tabpanel" id="dpanel-log" aria-labelledby="dtab-log" class="panel-scroll" hidden></div>
+    </div>
+  </section>
+
+  <nav class="mobile-bar only-compact" aria-label="Workspace panels">
+    <button type="button" data-open-sheet="panel-left">Filters</button>
+    <button type="button" data-open-sheet="drawer">Findings <span class="count" id="count-findings-m">0</span></button>
+    <button type="button" data-open-sheet="inspector">Inspector</button>
+  </nav>
+</div>
+
+<div class="palette-backdrop" id="palette" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-labelledby="palette-title">
+    <h2 id="palette-title" class="sr-only">Command palette</h2>
+    <input id="palette-input" type="text" placeholder="Type a command or entity name" autocomplete="off" spellcheck="false"
+      role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+    <ul id="palette-list" role="listbox" aria-label="Commands and entities"></ul>
+    <p class="palette-hint">↑ ↓ to move · Enter to run · Esc to close</p>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head"><h2 id="modal-title">—</h2><button class="btn btn-ghost" type="button" id="modal-close">Close</button></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<noscript><p class="noscript">Sentinel Core needs JavaScript to analyse the dataset. The dataset itself is plain JSON at <a href="data/sentinel-core/site-graph.json">data/sentinel-core/site-graph.json</a>.</p></noscript>
+</body>
+</html>

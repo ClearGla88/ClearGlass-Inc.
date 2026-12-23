@@ -1,0 +1,15 @@
+# {{ s.brand }}
+
+> Passive external security audits and monthly monitoring for US firms with 5 to 50 people. A service of {{ s.legal_name }}.
+
+{{ s.brand }} checks what anyone on the internet can already see about a firm's domain: SPF, DKIM and DMARC email records, the website's certificate and security headers, and, with the client's signed authorization, published open-port data and breach exposure. It does not run penetration tests, attack systems, or log into anything. Each report gives a risk score and the top 5 fixes in plain English. The score is not a certification or a guarantee.
+
+## Services
+{% for t in s.tiers %}
+- [{{ t.name }}]({{ t.link }}): {{ t.amount }} {{ t.period }}. {{ t.features|join("; ") }}.{% endfor %}
+
+## Contact
+
+- [Book a 15-minute call]({{ s.booking_url }})
+- [Website]({{ s.site_url }})
+- Email: {{ s.contact_email }}

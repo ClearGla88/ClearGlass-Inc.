@@ -1,0 +1,104 @@
+{% set desc = "Passive external security audits and monthly monitoring for US firms with 5 to 50 people: email authentication, website certificates and headers, and breach exposure, with fixes in plain English." -%}
+{% set faq = [
+  ("Is this a penetration test?", "No. We only look at what is already public: your DNS records, your website's certificate and response headers, and published data sources. Nothing is attacked, probed for weaknesses, or logged into."),
+  ("Do you need our passwords or admin access?", "No, and we will never ask for them. For the breach check, you add one DNS record that proves you own the domain."),
+  ("What does the risk score mean?", "It adds up what the checks found, weighted by severity, from 0 (nothing found) to 100. It shows what to fix first. It is not a certification or a guarantee."),
+  ("Will this make us compliant with HIPAA or anything else?", "No. It does not certify compliance with any law or standard. It finds common gaps that anyone can see from outside and tells you how to close them."),
+  ("Who runs " ~ s.brand ~ "?", s.brand ~ " is a service of " ~ s.legal_name ~ ". Questions go to " ~ s.contact_email ~ "."),
+] + ([("Can we cancel the monthly plan?", s.cancel_terms)] if s.cancel_terms else []) -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ s.brand }}: external security audits for small firms</title>
+<meta name="description" content="{{ desc }}">
+<link rel="canonical" href="{{ s.site_url }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ s.brand }}">
+<meta property="og:description" content="{{ desc }}">
+<meta property="og:url" content="{{ s.site_url }}">
+{% if s.og_image %}<meta property="og:image" content="{{ s.og_image }}">
+{% endif %}<meta name="twitter:card" content="{{ 'summary_large_image' if s.og_image else 'summary' }}">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+<script type="application/ld+json">{{ jsonld|safe }}</script>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+<header class="bg-slate-950 text-white">
+  <nav class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+    <a href="#top" class="font-semibold tracking-tight">{{ s.brand }}</a>
+    <div class="flex items-center gap-4 text-sm">
+      <a href="#pricing" class="hover:text-cyan-300">Pricing</a>
+      <a href="#faq" class="hover:text-cyan-300">FAQ</a>
+      <a href="#book" class="rounded-md bg-cyan-400 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-300">Book a call</a>
+    </div>
+  </nav>
+  <section id="top" class="mx-auto max-w-5xl px-4 pb-20 pt-10">
+    <p class="text-sm font-semibold uppercase tracking-wide text-cyan-300">For law firms, clinics, accounting firms, agencies and contractors with 5 to 50 people</p>
+    <h1 class="mt-4 max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl">Find the email and website gaps attackers look for. Then close them.</h1>
+    <p class="mt-6 max-w-2xl text-lg text-slate-300">We check what anyone on the internet can already see about your firm: who can send email in your name, how your website is secured, and whether staff addresses appear in public breaches. You get a short report that says what to fix first, in plain English.</p>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a href="{{ s.link_audit }}" class="rounded-lg bg-cyan-400 px-5 py-3 font-semibold text-slate-950 hover:bg-cyan-300">Get the {{ s.tiers[0].amount }} Audit</a>
+      <a href="#book" class="rounded-lg border border-slate-600 px-5 py-3 font-semibold hover:border-cyan-300">Book a 15-minute call</a>
+    </div>
+    <p class="mt-4 text-sm text-slate-400">Passive checks only. Nothing to install, no passwords, no attacks.</p>
+  </section>
+</header>
+<main>
+  <section class="mx-auto max-w-5xl px-4 py-16">
+    <h2 class="text-2xl font-bold">Three gaps anyone can see from outside</h2>
+    <div class="mt-8 grid gap-6 md:grid-cols-3">
+      <div class="rounded-xl border border-slate-200 bg-white p-6"><h3 class="font-semibold">Email that fakes your name</h3><p class="mt-2 text-sm text-slate-600">Without SPF, DKIM and a DMARC policy, mail servers get no instruction from you about email that forges your address. That email can reach your clients as a fake invoice.</p></div>
+      <div class="rounded-xl border border-slate-200 bg-white p-6"><h3 class="font-semibold">A website that shows its gaps</h3><p class="mt-2 text-sm text-slate-600">Expired certificates and missing security headers are visible to every visitor and to the services that index the internet.</p></div>
+      <div class="rounded-xl border border-slate-200 bg-white p-6"><h3 class="font-semibold">Old passwords that come back</h3><p class="mt-2 text-sm text-slate-600">When a staff address appears in a public breach and that password is still used at work, it is an open door into your email.</p></div>
+    </div>
+  </section>
+  <section id="pricing" class="bg-white py-16">
+    <div class="mx-auto max-w-5xl px-4">
+      <h2 class="text-2xl font-bold">Pricing</h2>
+      <p class="mt-2 text-slate-600">Prices in {{ s.currency }}. Secure checkout by Stripe.</p>
+      <div class="mt-8 grid gap-6 md:grid-cols-3">
+        {% for t in s.tiers %}<div class="flex flex-col rounded-2xl border p-6 {{ 'border-cyan-500 ring-2 ring-cyan-500' if loop.index == 2 else 'border-slate-200' }}">
+          <h3 class="text-lg font-semibold">{{ t.name }}</h3>
+          <p class="mt-2"><span class="text-3xl font-bold">{{ t.amount }}</span> <span class="text-slate-500">{{ t.period }}</span></p>
+          <ul class="mt-4 flex-1 space-y-2 text-sm">{% for f in t.features %}
+            <li class="flex gap-2"><span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-600"></span>{{ f }}</li>{% endfor %}
+          </ul>
+          <a href="{{ t.link }}" class="mt-6 rounded-lg bg-slate-900 px-4 py-2.5 text-center font-semibold text-white hover:bg-cyan-700">Choose {{ t.name }}</a>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  <section class="mx-auto max-w-5xl px-4 py-16">
+    <h2 class="text-2xl font-bold">How it works</h2>
+    <ol class="mt-8 grid gap-6 md:grid-cols-4">
+      <li><p class="font-semibold">1. Pay</p><p class="mt-1 text-sm text-slate-600">Buy the Audit or a monthly plan through Stripe.</p></li>
+      <li><p class="font-semibold">2. Authorize</p><p class="mt-1 text-sm text-slate-600">Sign the short scan authorization we email you. Nothing runs before it is signed.</p></li>
+      <li><p class="font-semibold">3. Get your report</p><p class="mt-1 text-sm text-slate-600">We run the passive checks and email a PDF with your risk score and top 5 fixes.</p></li>
+      <li><p class="font-semibold">4. Fix and follow up</p><p class="mt-1 text-sm text-slate-600">Book a call to go through the fixes. On a monthly plan we rescan and tell you what changed.</p></li>
+    </ol>
+  </section>
+  <section id="book" class="bg-white py-16">
+    <div class="mx-auto max-w-5xl px-4">
+      <h2 class="text-2xl font-bold">Book a 15-minute call</h2>
+      <p class="mt-2 text-slate-600">Not sure which plan fits? Ask anything. If the calendar does not load, <a href="{{ s.booking_url }}" class="font-semibold text-cyan-700 underline">open the booking page</a>.</p>
+      {% if "calendly.com" in s.booking_url %}<div class="calendly-inline-widget mt-6" data-url="{{ s.booking_url }}" style="min-width:320px;height:700px;"></div>
+      <script src="https://assets.calendly.com/assets/external/widget.js" async></script>{% endif %}
+    </div>
+  </section>
+  <section id="faq" class="mx-auto max-w-3xl px-4 py-16">
+    <h2 class="text-2xl font-bold">Questions</h2>
+    {% for q, a in faq %}<details class="mt-4 rounded-lg border border-slate-200 bg-white p-4"><summary class="cursor-pointer font-semibold">{{ q }}</summary><p class="mt-2 text-slate-600">{{ a }}</p></details>
+    {% endfor %}
+  </section>
+</main>
+<footer class="bg-slate-950 py-10 text-sm text-slate-400">
+  <div class="mx-auto max-w-5xl px-4">
+    <p class="font-semibold text-white">{{ s.brand }}</p>
+    {% if s.tagline %}<p class="mt-1">{{ s.tagline }}</p>{% endif %}
+    <p class="mt-3">&copy; {{ year }} {{ s.legal_name }}. <a href="mailto:{{ s.contact_email }}" class="underline hover:text-cyan-300">{{ s.contact_email }}</a>. Payments are processed by Stripe.</p>
+  </div>
+</footer>
+</body>
+</html>

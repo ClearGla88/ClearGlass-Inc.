@@ -1,0 +1,9 @@
+# cargo-audit policy for clearglass-agent-crypto. Every exception needs a reason,
+# the evidence that supports it, and a review trigger.
+
+[advisories]
+# RUSTSEC-2026-0387 (crypto-bigint 0.5.5) was ignored from 2026-11-14 until
+# 2026-12-11, when age 0.13.0 pulled crypto-bigint 0.7.12 (patched) and met the
+# exception's removal trigger. The same upgrade fixed RUSTSEC-2026-0620
+# (curve25519-dalek 4.1.3 -> 5.1.0). No exceptions are active.
+ignore = []

@@ -1,0 +1,100 @@
+# Builds the site from the website files in this repository and deploys it to
+# GitHub Pages.
+#
+# Security posture:
+# - Least privilege per job. The build job runs the site builder over repository
+#   content, so it gets read-only scopes: `contents: read`, plus `pages: read` for
+#   actions/configure-pages, which looks up the Pages site. Only the deploy job
+#   holds `pages: write` and `id-token: write` (both required by
+#   actions/deploy-pages), and it runs no repository code.
+# - Every action is pinned to a full commit SHA. Each pin is the commit that
+#   the floating tag used before resolved to on 2026-11-14, so the build and
+#   deploy run the same action code as before. checkout uses the v6.0.3 pin
+#   shared by every other workflow in this repo.
+# - The checkout does not write the token into .git/config.
+# - Only website files are published. The site shares the repository root with
+#   source code, CI files, app projects and office documents; the previous
+#   jekyll-build-pages step copied that whole root into the site (the root has
+#   .nojekyll), so all of it was public. See tools/build_pages_site.py.
+# - Nothing deploys until the verify job passes. Baseline CI is a separate
+#   workflow, so a red run there never stopped this one: c9166b0 failed 10 tests
+#   and still went live. verify reruns the checks that guard the published site
+#   (tracked files that must never be public, the test suite, SEO validation) on
+#   the same commit. It has read-only scope and no dependency cache, because a
+#   cache shared with other runs is a way into a deploy.
+#   tests/test_pages_site.py fails if build stops needing verify.
+name: Deploy Jekyll with GitHub Pages dependencies preinstalled
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time; queued runs are skipped, but an in-progress
+# production deployment is never cancelled.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Pre-deploy checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install pinned test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Tracked files that must never be public
+        run: python3 tools/repo_hygiene.py
+      - name: Tests
+        run: python -m pytest -q
+      - name: SEO validation (robots.txt, sitemaps, homepage metadata)
+        run: python tools/validate_seo.py
+
+  build:
+    name: Build Pages artifact
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read # configure-pages reads site settings
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Build site (website files only)
+        run: python3 tools/build_pages_site.py --out _site
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+
+  deploy:
+    name: Deploy Pages artifact
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: build
+    permissions:
+      pages: write # deploy-pages publishes the artifact
+      id-token: write # deploy-pages authenticates with OIDC
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

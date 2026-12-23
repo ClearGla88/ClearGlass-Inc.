@@ -1,0 +1,18 @@
+Subject: {{ brand }}: one step before we start
+
+Hi,
+
+Thank you for choosing {{ brand }} ({{ c.tier|title }}). Before we run anything, we need a signed scan authorization. It takes about two minutes:
+{{ form }}
+
+On the same form you can:
+- list public IP addresses you control (office internet, servers) if you want us to review published open-port data for them;
+- confirm the domain to check{% if c.domain %} (we have {{ c.domain }}){% endif %}.
+
+For the breach check, we will send you one DNS record to add. It proves you own the domain. We will never ask for a password.
+
+Nothing runs until the signed form is back. Your report follows by email.
+
+Questions, or prefer to talk it through? Book a time here: {{ booking }}
+
+{{ sender }}
