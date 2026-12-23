@@ -168,16 +168,21 @@ on 42 to 94 pages each: 530 failed CSS/JS requests in one pass over the site
 at 375px. Nothing on the site depended on them, because they had never
 loaded, so the system is built to be strictly additive.
 
+On 2026-12-22 the live site's own versions of five of these files arrived under
+the same names. They are what the pages were written for, so they own
+`assets/css/` and `assets/js/`. The five stand-ins moved to `assets/neon-glass/`;
+`mission-control.html`, the one page built on their tokens, loads them from there.
+
 ### Files
 
 | File | Holds |
 | --- | --- |
-| `assets/css/cg-design-system.css` | Tokens, layered global defaults, the safety rules, neon/status/scanline/grid/aurora components |
-| `assets/css/glass.css` | `.cg-glass`, `.cg-glass-elevated`: states, solid fallback, preference handling |
-| `assets/css/future-buttons.css` | `.cg-neon-button` and its variants |
+| `assets/neon-glass/css/cg-design-system.css` | Tokens, layered global defaults, the safety rules, neon/status/scanline/grid/aurora components |
+| `assets/neon-glass/css/glass.css` | `.cg-glass`, `.cg-glass-elevated`: states, solid fallback, preference handling |
+| `assets/neon-glass/css/future-buttons.css` | `.cg-neon-button` and its variants |
 | `assets/css/cinematic-motion.css` | Opt-in entrance reveal plus the `cg-low-power` contract `platform.js` sets |
-| `assets/js/cg-design-system.js` | Hidden-tab pause; broken-image containment and a "CG" monogram for logo frames |
-| `assets/js/future-buttons.js` | Pointer-tracked highlight on neon buttons (skipped on touch and reduced motion) |
+| `assets/neon-glass/js/cg-design-system.js` | Hidden-tab pause; broken-image containment and a "CG" monogram for logo frames |
+| `assets/neon-glass/js/future-buttons.js` | Pointer-tracked highlight on neon buttons (skipped on touch and reduced motion) |
 | `assets/js/cinematic-motion.js` | IntersectionObserver reveal, staggered; never hides content without the runtime |
 | `assets/css/mission-control.css` | First full page built on the tokens (`mission-control.html` was unstyled) |
 

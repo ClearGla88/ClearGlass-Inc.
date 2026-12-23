@@ -1,5 +1,9 @@
 """Contract tests for the ClearGlass Neon Glass System.
 
+The live site's own design system owns assets/css/cg-design-system.css, glass.css
+and future-buttons.css (and the two scripts of the same names), so the Neon Glass
+versions of those five files live in assets/neon-glass/.
+
 Runs in the existing Baseline CI pytest job, stdlib only. Browser-level
 behaviour (focus rings, reduced motion, reveal, broken-image fallback) is
 covered separately by tests/browser/neon-system.mjs.
@@ -16,16 +20,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 CSS = ROOT / "assets" / "css"
 JS = ROOT / "assets" / "js"
-SYSTEM = CSS / "cg-design-system.css"
+NEON = ROOT / "assets" / "neon-glass"
+SYSTEM = NEON / "css" / "cg-design-system.css"
 
 SYSTEM_FILES = [
-    CSS / "cg-design-system.css",
-    CSS / "glass.css",
-    CSS / "future-buttons.css",
+    SYSTEM,
+    NEON / "css" / "glass.css",
+    NEON / "css" / "future-buttons.css",
     CSS / "cinematic-motion.css",
     CSS / "mission-control.css",
-    JS / "cg-design-system.js",
-    JS / "future-buttons.js",
+    NEON / "js" / "cg-design-system.js",
+    NEON / "js" / "future-buttons.js",
     JS / "cinematic-motion.js",
 ]
 
@@ -64,9 +69,8 @@ def test_shared_assets_referenced_by_many_pages_exist() -> None:
     for page in _pages():
         for ref in set(pattern.findall(_read(page))):
             refs[ref] += 1
-    # platform.js injects these on every page it runs on.
-    for injected in ("assets/css/cinematic-motion.css", "assets/js/cinematic-motion.js"):
-        assert injected in _read(ROOT / "platform.js")
+    # Whatever platform.js injects reaches every page it runs on.
+    for injected in set(re.findall(r"assets/(?:css|js)/[\w.-]+", _read(ROOT / "platform.js"))):
         refs[injected] += 5
     missing = sorted(ref for ref, n in refs.items() if n >= 5 and not (ROOT / ref).is_file())
     assert not missing, f"shared assets linked by 5+ pages are missing: {missing}"
@@ -152,10 +156,10 @@ def test_safety_rules_present() -> None:
 
 
 def test_runtime_scripts_are_idempotent() -> None:
-    for name, flag in (("cg-design-system.js", "__cgDesignSystem"),
-                       ("future-buttons.js", "__cgFutureButtons"),
-                       ("cinematic-motion.js", "__cgCinematicMotionRuntime")):
-        assert f"if (window.{flag}) return;" in _read(JS / name), name
+    for path, flag in ((NEON / "js" / "cg-design-system.js", "__cgDesignSystem"),
+                       (NEON / "js" / "future-buttons.js", "__cgFutureButtons"),
+                       (JS / "cinematic-motion.js", "__cgCinematicMotionRuntime")):
+        assert f"if (window.{flag}) return;" in _read(path), path.name
 
 
 def test_mobile_fit_blocks_are_single_and_marked() -> None:

@@ -1,4 +1,5 @@
-// Browser contract for the Neon Glass System (assets/css + assets/js).
+// Browser contract for the Neon Glass System (assets/neon-glass, plus
+// cinematic-motion in assets/css and assets/js).
 //
 //   python3 -m http.server 8000 &            # from the repository root
 //   npm i --no-save playwright               # or use a pre-installed copy
@@ -11,9 +12,9 @@ import { chromium } from 'playwright';
 const BASE = (process.env.BASE || 'http://127.0.0.1:8000/').replace(/\/?$/, '/');
 const FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="${BASE}assets/css/cg-design-system.css">
-<link rel="stylesheet" href="${BASE}assets/css/glass.css">
-<link rel="stylesheet" href="${BASE}assets/css/future-buttons.css">
+<link rel="stylesheet" href="${BASE}assets/neon-glass/css/cg-design-system.css">
+<link rel="stylesheet" href="${BASE}assets/neon-glass/css/glass.css">
+<link rel="stylesheet" href="${BASE}assets/neon-glass/css/future-buttons.css">
 <link rel="stylesheet" href="${BASE}assets/css/cinematic-motion.css">
 <style>body{margin:0;background:#05070f;color:#e9eeff;font-family:system-ui}section{padding:24px}</style>
 </head><body>
@@ -28,7 +29,7 @@ const FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 </section>
 <div style="height:2400px"></div>
 <article class="cg-reveal" id="reveal" style="height:120px">reveal</article>
-<script src="${BASE}assets/js/cg-design-system.js"></script>
+<script src="${BASE}assets/neon-glass/js/cg-design-system.js"></script>
 <script src="${BASE}assets/js/cinematic-motion.js"></script>
 </body></html>`;
 
