@@ -1,7 +1,8 @@
 """Editable content for the ClearGlass Inc. homepage.
 
 Every word, link and optional detail on the homepage comes from this file.
-Edit it, then run ``python3 website/build.py`` to regenerate ``index.html``.
+Edit it, then run ``python3 website/build.py --out PATH`` to render the page.
+``index.html`` is the live site's homepage; see website/README.md.
 
 Content rules (enforced in part by ``tests/test_homepage.py``):
 

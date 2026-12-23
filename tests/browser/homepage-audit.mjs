@@ -1,5 +1,7 @@
-// Homepage audit: layout, navigation, keyboard and motion checks for index.html
-// at 15 widths from 320 to 2560 px, plus a no-JavaScript pass.
+// Homepage audit: layout, navigation, keyboard and motion checks for the page
+// website/build.py generates, at 15 widths from 320 to 2560 px, plus a
+// no-JavaScript pass. index.html is the live site's homepage, so the audit
+// renders the generated page itself and serves it at the site root.
 //
 //   python3 -m http.server 8765 --bind 127.0.0.1 &      # repository root
 //   node tests/browser/homepage-audit.mjs [screenshot-dir]
@@ -7,14 +9,17 @@
 // BASE overrides the server (default http://127.0.0.1:8765/). If AXE points at
 // axe-core's axe.min.js, WCAG 2.x A/AA rules also run (axe finds a subset of
 // issues; a clean run is not a compliance claim). Exits 1 on any failure.
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const engines = createRequire(import.meta.url)('playwright-core');
 const engine = process.env.AUDIT_ENGINE || 'chromium';
 if (!['chromium', 'firefox', 'webkit'].includes(engine)) throw new Error('Unsupported audit engine');
-const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
+const BASE = new URL(process.env.BASE || 'http://127.0.0.1:8765/').href;
 const SHOTS = process.argv[2] || '';
 const AXE = process.env.AXE && fs.existsSync(process.env.AXE) ? fs.readFileSync(process.env.AXE, 'utf8') : '';
 const WIDTHS = [320, 360, 375, 390, 412, 430, 768, 820, 1024, 1280, 1366, 1440, 1600, 1920, 2560];
@@ -22,6 +27,12 @@ const WIDTHS = [320, 360, 375, 390, 412, 430, 768, 820, 1024, 1280, 1366, 1440, 
 const failures = [];
 const notes = [];
 const fail = (where, msg) => failures.push(`[${where}] ${msg}`);
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-homepage-'));
+const rendered = path.join(scratch, 'index.html');
+execFileSync('python3', [fileURLToPath(new URL('../../website/build.py', import.meta.url)), '--out', rendered], { stdio: ['ignore', 'ignore', 'inherit'] });
+const HOMEPAGE = fs.readFileSync(rendered, 'utf8');
+fs.rmSync(scratch, { recursive: true });
 
 const browser = await engines[engine].launch();
 
@@ -34,6 +45,7 @@ async function open(width, opts = {}) {
   });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
   const page = await ctx.newPage();
+  await page.route(BASE, r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: HOMEPAGE }));
   const problems = [];
   page.on('response', r => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`); });
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));

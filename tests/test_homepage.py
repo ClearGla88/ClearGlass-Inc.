@@ -1,4 +1,7 @@
-"""Contract tests for the generated homepage (index.html).
+"""Contract tests for the homepage that website/build.py generates.
+
+Since 2026-12-22 index.html is the live site's homepage, so these tests read the
+rendered page, not index.html. tools/validate_seo.py checks index.html itself.
 
 Runs in the Baseline CI pytest job, stdlib only. Browser-level behaviour
 (layout at six widths, menu keyboard handling, reduced motion, no-JS) is
@@ -17,7 +20,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WEBSITE = ROOT / "website"
-INDEX = ROOT / "index.html"
 CSS = ROOT / "assets" / "site" / "css" / "clearglass.css"
 
 sys.path.insert(0, str(WEBSITE))
@@ -54,8 +56,13 @@ def parse(html: str) -> Collector:
 
 
 @pytest.fixture(scope="module")
-def doc() -> Collector:
-    return parse(INDEX.read_text(encoding="utf-8"))
+def rendered() -> str:
+    return build.render(SITE)
+
+
+@pytest.fixture(scope="module")
+def doc(rendered: str) -> Collector:
+    return parse(rendered)
 
 
 @pytest.fixture(scope="module")
@@ -63,9 +70,28 @@ def visible_text(doc: Collector) -> str:
     return " ".join(" ".join(doc.text).split())
 
 
-def test_index_is_fresh_and_config_is_valid() -> None:
+def test_config_is_valid_and_a_generated_index_is_fresh() -> None:
     assert build.check_config(SITE) == []
     assert build.main(["--check"]) == 0, "run: python3 website/build.py"
+
+
+def test_generator_never_overwrites_a_page_it_did_not_make(tmp_path, monkeypatch, capsys) -> None:
+    live = "<!doctype html><title>The live homepage</title>"
+    index = tmp_path / "index.html"
+    index.write_text(live, encoding="utf-8")
+    monkeypatch.setattr(build, "OUTPUT", index)
+    assert build.main([]) == 1
+    assert "not overwriting" in capsys.readouterr().err
+    assert build.main(["--check"]) == 0
+    assert index.read_text(encoding="utf-8") == live
+    # Naming the file is an explicit choice, so it works...
+    assert build.main(["--out", str(index)]) == 0
+    assert build.main(["--check"]) == 0
+    # ...and from then on the page belongs to the generator: a hand edit counts as stale.
+    index.write_text(index.read_text(encoding="utf-8").replace("</main>", "<p>x</p></main>"), encoding="utf-8")
+    assert build.main(["--check"]) == 1
+    assert build.main([]) == 0
+    assert build.main(["--check"]) == 0
 
 
 def test_local_references_exist(doc: Collector) -> None:
@@ -144,17 +170,17 @@ def test_no_unsupported_claims(visible_text: str, pattern: str) -> None:
     assert not re.search(pattern, visible_text, re.IGNORECASE)
 
 
-def test_sentinel_core_is_labelled_as_a_demonstration() -> None:
-    html = INDEX.read_text(encoding="utf-8")
+def test_sentinel_core_is_labelled_as_a_demonstration(rendered: str) -> None:
+    html = rendered
     sentinel = html[html.index('<details class="sentinel"'):html.index("</details>")]
     text = " ".join(parse(sentinel).text).lower()
     assert "interface demo" in text and "not connected" in text
     assert not re.search(r"\b(online|secure|protected|live monitoring)\b", text)
 
 
-def test_contact_form_is_off_and_explained_without_an_endpoint() -> None:
+def test_contact_form_is_off_and_explained_without_an_endpoint(rendered: str) -> None:
     assert SITE.contact.form_endpoint is None, "update this test when an endpoint is configured"
-    html = INDEX.read_text(encoding="utf-8")
+    html = rendered
     assert '<fieldset class="contact-form__fields" disabled>' in html
     assert "Online submission is not set up yet." in html
     assert "mailto:" not in html  # no address is confirmed yet

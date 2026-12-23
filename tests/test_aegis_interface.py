@@ -2,16 +2,20 @@
 import gzip
 from html.parser import HTMLParser
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+sys.path.insert(0, str(ROOT / "website"))
+import build  # noqa: E402
+
 
 class Elements(HTMLParser):
-    def __init__(self, path):
+    def __init__(self, html):
         super().__init__()
         self.tags = []
-        self.feed((ROOT / path).read_text(encoding="utf-8"))
+        self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         self.tags.append((tag, dict(attrs)))
@@ -19,7 +23,7 @@ class Elements(HTMLParser):
 
 class AegisContracts(unittest.TestCase):
     def test_generated_home_wires_flags_and_local_assets(self):
-        tags = Elements("index.html").tags
+        tags = Elements(build.render()).tags
         body = next(a for tag, a in tags if tag == "body")
         self.assertEqual(set(body["data-aegis"].split()), {"glass", "lighting", "motion", "radar", "telemetry"})
         assets = [a.get("src", a.get("href", "")) for _, a in tags]
@@ -28,7 +32,7 @@ class AegisContracts(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file())
 
     def test_mission_links_work_without_javascript(self):
-        tags = Elements("mission-control.html").tags
+        tags = Elements((ROOT / "mission-control.html").read_text(encoding="utf-8")).tags
         cards = [a for tag, a in tags if tag == "article" and "data-category" in a]
         self.assertGreaterEqual(len({a["data-category"] for a in cards}), 2)
         links = {a.get("href") for tag, a in tags if tag == "a"}

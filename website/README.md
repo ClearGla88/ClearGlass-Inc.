@@ -1,8 +1,12 @@
 # ClearGlass Inc. homepage
 
-The homepage (`index.html` at the repository root) is a static page generated
-from one typed content file. GitHub Pages serves it directly, so there is no
-framework, bundler, server or API key involved.
+A static homepage generated from one typed content file: no framework, bundler,
+server or API key.
+
+**Not published at the moment.** Since 2026-12-22 `index.html` is the live site's
+homepage. The generator never overwrites a page it did not make. To publish the
+generated page instead, run `python3 website/build.py --out index.html` and
+commit the result.
 
 ```
 website/
@@ -11,7 +15,8 @@ website/
                            SentinelCore, HeroSection, BrandMedallion,
                            CapabilityCard, ProcessSection, InsightsSection,
                            AboutSection, ContactSection, SiteFooter
-  build.py                 renders index.html; --check fails if it is stale
+  build.py                 renders the page; --check validates the config and,
+                           if index.html is generated, that it is fresh
   render_brand_images.mjs  optional: re-renders icons and the social card
 assets/site/
   css/clearglass.css       design tokens and all component styles
@@ -31,19 +36,19 @@ tests/browser/homepage-audit.mjs   browser audit at six widths (run manually)
 ## Develop
 
 ```bash
-python3 website/build.py                      # regenerate index.html
-python3 -m http.server 8765 --bind 127.0.0.1  # from the repository root
-# open http://127.0.0.1:8765/
+python3 website/build.py --out preview-home.html   # from the repository root; don't commit it
+python3 -m http.server 8765 --bind 127.0.0.1
+# open http://127.0.0.1:8765/preview-home.html
 ```
 
 Edit `website/site_config.py` (content) or `assets/site/css/clearglass.css`
-(styling), rebuild, and reload. Never edit `index.html` by hand; the next
-build overwrites it, and `tests/test_homepage.py` fails while it is stale.
+(styling), rebuild, and reload. Never edit a generated page by hand; the next
+build overwrites it.
 
 ## Check
 
 ```bash
-python3 website/build.py --check              # index.html matches the config
+python3 website/build.py --check              # config is valid; a generated index.html is fresh
 python3 -m pytest tests/test_homepage.py -q   # contract tests
 python3 tools/repo_hygiene.py                 # repository hygiene gate
 python3 tools/validate_seo.py                 # robots.txt, sitemaps, homepage indexing tags
