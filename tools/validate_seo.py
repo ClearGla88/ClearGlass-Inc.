@@ -203,7 +203,7 @@ def check_homepage(root: Path, origin: str) -> list[str]:
         found = [e for e in entities if e.get("@type") == kind]
         if not found:
             errors.append(f"index.html: JSON-LD has no {kind}")
-        elif any(e.get("url") != home for e in found):
+        elif any(e.get("url") not in (origin, home) for e in found):  # same URL with or without the slash
             errors.append(f"index.html: JSON-LD {kind} url is not {home}")
     return errors
 

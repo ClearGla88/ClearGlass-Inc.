@@ -53,6 +53,16 @@ def test_valid_fixture_passes(site: Path) -> None:
     assert problems(site) == []
 
 
+def test_site_root_without_a_trailing_slash_is_the_same_url(site: Path) -> None:
+    # RFC 3986, 6.2.3: an empty path and "/" are equivalent for http(s).
+    home = GOOD_HOME.replace(f'"url": "{ORIGIN}/"', f'"url": "{ORIGIN}"')
+    assert home != GOOD_HOME
+    (site / "index.html").write_text(home)
+    assert problems(site) == []
+    (site / "index.html").write_text(GOOD_HOME.replace(f'"url": "{ORIGIN}/"', '"url": "https://example.org"'))
+    assert len(problems(site)) == 2
+
+
 @pytest.mark.parametrize("old, new, expected", [
     ("<h1>Example Inc.</h1>", "<h1>A</h1><h1>B</h1>", "one <h1>"),
     ('<meta name="description" content="Example Inc. builds secure software.">', "", "meta description"),
