@@ -32,7 +32,8 @@ function gcmEncrypt(key: Buffer, plaintext: Buffer, aad: Buffer) {
 }
 
 function gcmDecrypt(key: Buffer, iv: Buffer, tag: Buffer, ciphertext: Buffer, aad: Buffer): Buffer {
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  // Without authTagLength, Node accepts a tag as short as 4 bytes and checks only those bytes.
+  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   decipher.setAAD(aad);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
