@@ -16,8 +16,8 @@
     "provenance": "tsc -p tsconfig.json && node dist/scripts/provenance/cli.js"
   },
   "dependencies": {
-    "@types/node": "22.10.2",
-    "stripe": "18.5.0",
-    "typescript": "5.7.2"
+    "@types/node": "26.6.12",
+    "stripe": "23.4.0",
+    "typescript": "7.1.2"
   }
 }
