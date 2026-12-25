@@ -3,7 +3,7 @@
 # 0.165.2 imports opentelemetry.logs when present. Earlier releases import
 # opentelemetry._logs, deprecated in opentelemetry-api 1.46.0, which breaks
 # collection under CI's -W error::DeprecationWarning.
-fastapi==0.168.3
+fastapi==0.168.4
 uvicorn==0.58.0
 psycopg[binary]==3.3.10
 PyJWT[crypto]==2.15.1
