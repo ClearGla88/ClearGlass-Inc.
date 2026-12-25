@@ -95,6 +95,25 @@ describe("envelope encryption", () => {
     await expect(openObject(new LocalKeyWrapper(new Map([["k1", randomKey()]]), "k1"), sealed, aad)).rejects.toThrow();
     await expect(openObject(new LocalKeyWrapper(new Map([["k2", randomKey()]]), "k2"), sealed, aad)).rejects.toThrow(/unknown KEK/);
   });
+  it("refuses a shortened authentication tag on the object or on its wrapped key", async () => {
+    // GCM verifies only as many tag bytes as it is given, so the first 4 bytes of a
+    // valid tag pass unless the decipher requires the full 16 that sealObject writes.
+    const { sealed } = await sealObject(wrapper, Buffer.from("master bytes"), aad);
+    const len = sealed.readUInt32BE(4);
+    const header = JSON.parse(sealed.subarray(8, 8 + len).toString("utf8")) as { tag: string; wrapped: { tag: string } };
+    const shorten = (tag: string) => Buffer.from(tag, "base64").subarray(0, 4).toString("base64");
+    const rebuild = (h: object) => {
+      const body = Buffer.from(JSON.stringify(h));
+      const size = Buffer.alloc(4);
+      size.writeUInt32BE(body.length);
+      return Buffer.concat([sealed.subarray(0, 4), size, body, sealed.subarray(8 + len)]);
+    };
+    expect((await openObject(wrapper, rebuild(header), aad)).toString()).toBe("master bytes");
+    await expect(openObject(wrapper, rebuild({ ...header, tag: shorten(header.tag) }), aad)).rejects.toThrow(/tag length/);
+    await expect(
+      openObject(wrapper, rebuild({ ...header, wrapped: { ...header.wrapped, tag: shorten(header.wrapped.tag) } }), aad),
+    ).rejects.toThrow(/tag length/);
+  });
   it("supports KEK rotation: old objects still open after a new active key is added", async () => {
     const k1 = randomKey();
     const before = await sealObject(new LocalKeyWrapper(new Map([["k1", k1]]), "k1"), Buffer.from("v1"), aad);
