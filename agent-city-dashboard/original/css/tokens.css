@@ -1,0 +1,126 @@
+/* Agent City design tokens.
+   Base palette matches clearglass-agent-office packages/ui/tokens.json (bg, ink, line, glass, ok, warn, bad,
+   unknown). City-specific values (obsidian, frost, verdict glass) come from Sir's Dec 17 brief. */
+
+:root {
+  /* Agent Office tokens */
+  --cg-bg: #04070c;
+  --cg-bg-raise: #0a1018;
+  --cg-ink: #e6edf5;
+  --cg-ink-dim: #9fb0c3;
+  --cg-ink-faint: #6b7c90;
+  --cg-line: rgba(148, 178, 210, 0.14);
+  --cg-line-strong: rgba(148, 178, 210, 0.28);
+  --cg-glass: rgba(160, 200, 240, 0.045);
+  --cg-glass-strong: rgba(160, 200, 240, 0.08);
+  --cg-accent: #67e8f9;
+  --cg-accent-2: #a5b4fc;
+  --cg-ok: #34d399;
+  --cg-warn: #fbbf24;
+  --cg-bad: #fb7185;
+  --cg-info: #7dd3fc;
+  --cg-muted: #64748b;
+  --cg-unknown: #94a3b8;
+
+  /* City brief tokens */
+  --city-obsidian: #04070b;
+  --city-emerald: #10b981;
+  --city-emerald-glow: #34d399;
+  --city-crimson: #ef4444;
+  --city-amber: #f59e0b;
+  --city-frost: #8fb8d8;
+  --city-frost-edge: #4a6b82;
+  --city-cyan: #22d3ee;
+
+  /* Verdict colours (paired with glyphs everywhere, never colour alone) */
+  --verdict-green: var(--city-emerald-glow);
+  --verdict-red: #f87171;
+  --verdict-amber: var(--city-amber);
+  --verdict-grey: #a3b5c7;
+  --verdict-unknown: var(--cg-unknown);
+
+  /* Freshness colours */
+  --fresh-live: var(--city-emerald-glow);
+  --fresh-aging: #facc15;
+  --fresh-stale: var(--city-frost);
+  --fresh-none: var(--cg-unknown);
+  --fresh-skew: #fb923c;
+
+  /* Surfaces */
+  --glass-bg: rgba(10, 18, 28, 0.62);
+  --glass-bg-strong: rgba(8, 14, 22, 0.82);
+  --glass-border: rgba(148, 190, 230, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+  --glass-blur: 20px;
+  --shadow-deep: 0 18px 48px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(255, 255, 255, 0.03) inset;
+
+  /* Type */
+  --font-sans: "Inter", "SF Pro Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  --fs-xxs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 14px;
+  --fs-lg: 17px;
+  --fs-xl: 21px;
+
+  /* Shape and space */
+  --radius-panel: 14px;
+  --radius-chip: 999px;
+  --radius-sm: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --dock-h: 60px;
+  --ticker-h: 34px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 140ms;
+  --dur-med: 260ms;
+  --dur-slow: 520ms;
+
+  color-scheme: dark;
+}
+
+@keyframes cg-spin { to { transform: rotate(360deg); } }
+@keyframes cg-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes cg-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes cg-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cg-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes cg-rail-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes cg-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

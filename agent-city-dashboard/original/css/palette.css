@@ -1,0 +1,353 @@
+/* Command palette. Layered so its tokens and components stay separate from the older unlayered app.css.
+   Note: unlayered rules in app.css (button/input font: inherit) still win over these layers, so fonts are set
+   on containers and inherited. Fallbacks: no subgrid -> each row repeats the same column template; no @container ->
+   a viewport media query stacks the meta; no :has() -> rows also carry data-state themselves. */
+
+@layer reset, tokens, base, components, states, utilities;
+
+@property --freshness { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+
+@layer tokens {
+  .palette-backdrop {
+    --ok: color-mix(in oklch, var(--cg-ok) 92%, white);
+    --warn: color-mix(in oklch, var(--city-amber) 88%, white);
+    --bad: color-mix(in oklch, var(--verdict-red) 90%, white);
+    --stale: var(--city-frost);
+    --idle: color-mix(in oklch, var(--cg-unknown) 85%, white);
+    --pal-bg: color-mix(in oklch, #060b12 94%, var(--cg-accent));
+    --pal-row: color-mix(in oklch, var(--pal-bg) 90%, white);
+    --pal-line: color-mix(in oklch, var(--pal-bg) 78%, white);
+    --pal-ink: var(--cg-ink);
+    --pal-dim: var(--cg-ink-dim);
+    --pal-sel: color-mix(in oklch, var(--cg-accent) 18%, var(--pal-bg));
+  }
+}
+
+@layer components {
+  .palette-backdrop {
+    position: fixed; inset: 0; z-index: 60;
+    display: grid; justify-items: center; align-items: start;
+    padding: max(12px, calc(env(safe-area-inset-top, 0px) + 8vh)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    background: rgb(2 4 8 / 0.82);
+    opacity: 1;
+    transition: opacity var(--dur-med) var(--ease-out), display var(--dur-med) allow-discrete, overlay var(--dur-med) allow-discrete;
+    transition-behavior: allow-discrete;
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .palette-backdrop {
+      background: rgb(2 4 8 / 0.55);
+      -webkit-backdrop-filter: blur(16px) saturate(1.2);
+      backdrop-filter: blur(16px) saturate(1.2);
+    }
+  }
+  .palette-backdrop[hidden] { display: none; opacity: 0; }
+  @starting-style { .palette-backdrop:not([hidden]) { opacity: 0; } }
+
+  .palette {
+    container: palette / inline-size;
+    width: min(600px, 100%);
+    max-height: min(640px, 80dvh);
+    display: flex; flex-direction: column;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--pal-line);
+    border-radius: 16px;
+    background: var(--pal-bg);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
+    color: var(--pal-ink);
+    font: 400 16px/1.35 var(--font-sans); /* inputs inherit this; 16px stops iOS zooming */
+    outline: none;
+    transform: translateY(0);
+    transition: transform var(--dur-med) var(--ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+  @starting-style { .palette-backdrop:not([hidden]) .palette { transform: translateY(16px); } }
+  .palette.dragging { transition: none; }
+
+  .pal-grip { display: none; justify-content: center; padding: 6px 0 10px; touch-action: none; cursor: grab; }
+  .pal-grip span { width: 40px; height: 5px; border-radius: 3px; background: var(--pal-line); }
+
+  .pal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-width: 0; }
+  .pal-title { margin: 0; flex: 1; min-width: 0; font: 600 16px/1.2 var(--font-sans); text-wrap: balance; }
+  .pal-conn { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--font-mono); color: var(--pal-dim); white-space: nowrap; }
+  .pal-dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--idle);
+    animation: pal-pulse calc(2.6s - var(--freshness) * 1.4s) ease-in-out infinite;
+  }
+  .pal-conn[data-conn="live"] .pal-dot { background: var(--ok); }
+  .pal-conn[data-conn="aging"] .pal-dot { background: var(--warn); }
+  .pal-conn[data-conn="stale"] .pal-dot { background: var(--stale); }
+  .pal-conn[data-conn="offline"] .pal-dot { background: var(--bad); animation: none; }
+  .pal-conn[data-conn="none"] .pal-dot { background: transparent; border: 1.5px solid var(--idle); animation: none; }
+  @keyframes pal-pulse { 50% { opacity: 0.35; transform: scale(0.8); } }
+
+  .pal-close {
+    display: none; min-height: 44px; padding: 0 14px; border-radius: 10px;
+    border: 1px solid var(--pal-line); background: var(--pal-row); font: 600 14px var(--font-sans);
+  }
+
+  .palette input {
+    width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid var(--pal-line); background: rgb(0 0 0 / 0.35); outline: none;
+    font-size: 16px; /* 16px stops iOS zooming into the field */
+  }
+  .palette input:focus-visible { border-color: var(--cg-accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--cg-accent) 35%, transparent); }
+
+  .pal-banner { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: var(--pal-ink); background: color-mix(in oklch, var(--idle) 12%, var(--pal-bg)); }
+  .pal-banner[hidden] { display: none; }
+  .pal-banner[data-kind="error"] { background: color-mix(in oklch, var(--bad) 16%, var(--pal-bg)); }
+  .pal-retry { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--pal-line); background: var(--pal-row); font: 600 14px var(--font-sans); }
+
+  .palette-list {
+    list-style: none; margin: 8px 0 0; padding: 0 2px 4px;
+    flex: 1 1 auto; min-height: 0; overflow: auto;
+    overscroll-behavior: contain; scroll-snap-type: y proximity; scroll-padding-top: 34px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pal-group { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  .pal-group-list {
+    list-style: none; margin: 0 0 8px; padding: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; column-gap: 10px;
+  }
+  .pal-gh {
+    grid-column: 1 / -1; position: sticky; top: 0; z-index: 1;
+    display: flex; align-items: center; gap: 8px; padding: 8px 6px 6px;
+    background: var(--pal-bg); border-bottom: 1px solid var(--pal-line);
+    font: 600 12px/1 var(--font-sans); color: var(--pal-dim);
+  }
+  .pal-gn { font: 500 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 99px; background: var(--pal-row); }
+
+  .pal-row {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: subgrid; align-items: center;
+    min-height: 52px; padding: 6px 10px; margin-top: 4px;
+    border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+    scroll-snap-align: start; touch-action: manipulation;
+  }
+  @supports not (grid-template-columns: subgrid) {
+    .pal-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; column-gap: 10px; }
+  }
+  .pal-row:hover { background: var(--pal-row); }
+  .pal-row[aria-selected="true"], .pal-row:focus-visible { background: var(--pal-sel); border-color: color-mix(in oklch, var(--cg-accent) 45%, transparent); }
+  .pal-row[data-state="bad"], .pal-row:has([data-state="bad"]) { background: color-mix(in oklch, var(--bad) 9%, transparent); }
+  .pal-row[data-state="stale"], .pal-row:has([data-state="stale"]) { background: color-mix(in oklch, var(--stale) 7%, transparent); }
+
+  .pal-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+  .pal-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pal-ico { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font: 700 12px/1 var(--font-mono); color: var(--idle); background: color-mix(in oklch, currentColor 16%, transparent); }
+  .pal-row[data-state="ok"] .pal-ico { color: var(--ok); }
+  .pal-row[data-state="warn"] .pal-ico { color: var(--warn); }
+  .pal-row[data-state="bad"] .pal-ico { color: var(--bad); }
+  .pal-row[data-state="stale"] .pal-ico { color: var(--stale); }
+
+  .pal-meta { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 13px; color: var(--pal-dim); text-align: right; }
+  .pal-sub::after { content: "·"; margin-left: 8px; }
+  .pal-sub:last-child::after { content: none; }
+  .pal-state { font-variant-numeric: tabular-nums; color: var(--pal-ink); }
+  .pal-state[data-state="ok"] { color: var(--ok); }
+  .pal-state[data-state="warn"] { color: var(--warn); }
+  .pal-state[data-state="bad"] { color: var(--bad); }
+  .pal-state[data-state="stale"] { color: var(--stale); }
+  .pal-state[data-state="idle"], .pal-state[data-state="none"] { color: var(--pal-dim); }
+  .pal-count { counter-reset: n var(--n); transition: --n 600ms var(--ease-out); font-variant-numeric: tabular-nums; }
+  .pal-count::after { content: counter(n); }
+  .pal-chip { padding: 3px 10px; border-radius: 99px; font: 600 12px/1.2 var(--font-sans); color: var(--cg-accent); border: 1px solid color-mix(in oklch, var(--cg-accent) 55%, transparent); }
+
+  .pal-tag {
+    justify-self: end; padding: 3px 7px; border-radius: 6px;
+    font: 600 11px/1 var(--font-mono); letter-spacing: 0.04em; color: var(--pal-dim);
+    border: 1px solid var(--pal-line);
+  }
+
+  .pal-skel { cursor: default; }
+  .skel { display: block; height: 12px; width: 70%; border-radius: 6px; background: linear-gradient(90deg, var(--pal-row), var(--pal-line), var(--pal-row)); background-size: 200% 100%; animation: pal-shimmer 1.2s linear infinite; }
+  .skel.short { width: 90px; } .skel.tiny { width: 42px; }
+  @keyframes pal-shimmer { to { background-position: -200% 0; } }
+
+  .pal-empty { padding: 20px 8px; color: var(--pal-dim); font-size: 14px; }
+  .pal-empty p { margin: 0 0 6px; }
+  .pal-empty-title { color: var(--pal-ink); font-weight: 600; text-wrap: balance; }
+
+  .pal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+  .pal-tools:not(:has(:not([hidden]))) { display: none; }
+  .pal-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pal-actions[hidden], .pal-resort[hidden] { display: none; }
+  .pal-act, .pal-resort {
+    min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--pal-line);
+    background: var(--pal-row); font: 600 13px var(--font-sans); touch-action: manipulation;
+  }
+  .pal-act:focus-visible, .pal-resort:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
+  .pal-resort { margin-inline-start: auto; color: var(--cg-accent); border-color: color-mix(in oklch, var(--cg-accent) 55%, transparent); font-variant-numeric: tabular-nums; }
+  .pal-sim { color: var(--warn); }
+  .palette-hint { margin: 8px 4px 0; font-size: 12px; color: var(--pal-dim); }
+
+  /* Narrow palettes: meta goes under the name, tag stays at the right. */
+  @container palette (max-width: 420px) {
+    .pal-row { grid-template-rows: auto auto; row-gap: 2px; }
+    .pal-name { grid-column: 1 / 3; grid-row: 1; }
+    .pal-meta { grid-column: 1 / 3; grid-row: 2; justify-content: flex-start; text-align: left; padding-left: 28px; }
+    .pal-tag { grid-column: 3; grid-row: 1 / 3; }
+    .pal-title { font-size: 15px; }
+  }
+}
+
+@layer utilities {
+  /* Touch screens: bottom sheet, Close button and drag handle instead of keyboard hints. */
+  @media (hover: none) and (pointer: coarse), (max-width: 640px) {
+    .palette-backdrop { align-items: end; padding: 0; }
+    .palette {
+      position: fixed; inset-inline: 0; bottom: 0; width: 100%;
+      max-height: 85dvh; border-radius: 18px 18px 0 0; border-bottom: 0;
+      padding: 0 max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    }
+    @starting-style { .palette-backdrop:not([hidden]) .palette { transform: translateY(100%); } }
+    .pal-grip { display: flex; }
+    .pal-close { display: inline-block; }
+  }
+  @media (hover: none) and (pointer: coarse) { .palette-hint { display: none; } }
+  @media not (hover: hover) { .palette-hint { display: none; } }
+
+  /* Browsers without container queries: same stacking, keyed to the viewport. */
+  @supports not (container-type: inline-size) {
+    @media (max-width: 440px) {
+      .pal-row { grid-template-rows: auto auto; }
+      .pal-name { grid-column: 1 / 3; grid-row: 1; }
+      .pal-meta { grid-column: 1 / 3; grid-row: 2; justify-content: flex-start; text-align: left; }
+      .pal-tag { grid-column: 3; grid-row: 1 / 3; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .palette-backdrop, .palette { transition: none; }
+    .pal-dot, .skel { animation: none; }
+    .pal-count { transition: none; }
+  }
+  .cg-calm .palette-backdrop, .cg-calm .palette, .cg-calm .pal-count { transition: none; }
+  .cg-calm .pal-dot, .cg-calm .skel { animation: none; }
+
+  @media (forced-colors: active) {
+    .pal-row[aria-selected="true"] { outline: 2px solid Highlight; }
+  }
+}
+
+/* ---------- Phase 3: console mode only (html.cg-console, set when the #console flag loads the console code) ---------- */
+
+@layer tokens {
+  /* OKLCH tokens that follow the color scheme. The page is dark today, so light-dark() resolves to the second value. */
+  @supports (color: light-dark(red, red)) {
+    html.cg-console .palette-backdrop {
+      color-scheme: dark;
+      --pal-bg: light-dark(oklch(97% 0.01 240), oklch(16% 0.02 245));
+      --pal-row: light-dark(oklch(93% 0.012 240), oklch(21% 0.02 245));
+      --pal-line: light-dark(oklch(80% 0.015 240), oklch(32% 0.02 245));
+      --pal-ink: light-dark(oklch(22% 0.02 245), oklch(94% 0.01 240));
+    }
+  }
+  html.cg-console .palette-backdrop {
+    /* A spring that settles with one small overshoot; plain ease where linear() is missing. */
+    --pal-spring: cubic-bezier(.2, .9, .25, 1);
+  }
+  @supports (transition-timing-function: linear(0, 1)) {
+    html.cg-console .palette-backdrop {
+      --pal-spring: linear(0, 0.18 7%, 0.6 18%, 0.92 30%, 1.04 42%, 1.06 50%, 1.02 64%, 0.995 80%, 1);
+    }
+  }
+}
+
+@layer base {
+  /* Native dialog: undo the browser's dialog box so the existing backdrop layout applies. */
+  html.cg-console dialog.pal-dialog {
+    margin: 0; border: 0; color: inherit;
+    width: 100%; height: 100%; max-width: none; max-height: none;
+    inset: 0; position: fixed; overflow: hidden;
+  }
+  html.cg-console dialog.pal-dialog:not([open]) { display: none; }
+  html.cg-console dialog.pal-dialog::backdrop { background: transparent; }
+}
+
+@layer components {
+  html.cg-console .palette { transition: transform 420ms var(--pal-spring); }
+  html.cg-console .palette.dragging { transition: none; }
+
+  /* Header gains a shadow once the list scrolls, driven by the scroll position, no script. */
+  @supports (animation-timeline: scroll()) {
+    html.cg-console .pal-head { animation: pal-elevate linear both; animation-timeline: scroll(nearest block); animation-range: 0 24px; }
+    @keyframes pal-elevate { to { box-shadow: 0 8px 16px -12px rgb(0 0 0 / 0.8); } }
+  }
+
+  /* Row details popover. With anchor positioning it sits above the Details button; otherwise above the toolbar. */
+  .pal-detail {
+    position: fixed; inset: auto 12px calc(var(--pal-kb, 0px) + max(88px, env(safe-area-inset-bottom, 0px) + 88px)) 12px;
+    margin: 0; max-width: 420px; margin-inline: auto;
+    padding: 12px 14px; border-radius: 14px;
+    border: 1px solid var(--pal-line); background: var(--pal-bg); color: var(--pal-ink, inherit);
+    box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.9);
+    opacity: 1; transform: none;
+    transition: opacity 160ms ease, transform 260ms var(--pal-spring, ease), display 260ms allow-discrete, overlay 260ms allow-discrete;
+  }
+  .pal-detail[hidden] { display: none; }
+  @starting-style { .pal-detail:not([hidden]) { opacity: 0; transform: translateY(8px); } }
+  .pal-detail-title { margin: 0 0 6px; font-weight: 600; }
+  .pal-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: 0.9em; }
+  .pal-detail dt { opacity: 0.7; }
+  .pal-detail dd { margin: 0; overflow-wrap: anywhere; }
+  @supports (anchor-name: --a) {
+    html.cg-console .pal-act[data-act="details"] { anchor-name: --pal-details; }
+    html.cg-console .pal-detail { position-anchor: --pal-details; inset: auto; position-area: block-start span-inline-start; margin-block-end: 8px; position-try-fallbacks: flip-block; }
+  }
+}
+
+@layer states {
+  /* Sheet sized to the visible viewport, so the iPhone keyboard never covers the list or the field. */
+  @media (hover: none) and (pointer: coarse), (max-width: 640px) {
+    html.cg-console .palette {
+      max-height: calc(var(--pal-vvh, 100dvh) - max(12px, env(safe-area-inset-top, 0px) + 8px));
+      margin-block-end: var(--pal-kb, 0px);
+    }
+  }
+  html.cg-console .pal-row:focus-visible, html.cg-console .pal-act:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
+}
+
+@layer utilities {
+  @media (prefers-reduced-motion: reduce) {
+    html.cg-console .palette, html.cg-console .pal-detail { transition: none; }
+    html.cg-console .pal-head { animation: none; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    html.cg-console .palette-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(2 4 8 / 0.94); }
+  }
+  @media (prefers-contrast: more) {
+    html.cg-console .palette-backdrop { --pal-line: currentColor; }
+    html.cg-console .pal-detail, html.cg-console .pal-act { border-width: 2px; }
+  }
+  @media (forced-colors: active) {
+    html.cg-console .pal-detail { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+    html.cg-console .pal-act[aria-expanded="true"] { outline: 2px solid Highlight; }
+  }
+}
+
+/* ---------- Phase 4: failure states (console mode) ---------- */
+@layer components {
+  .pal-banner-text { flex: 1; min-width: 0; }
+  .pal-banner-note { display: block; margin-top: 4px; opacity: 0.75; font-size: 12px; }
+  .pal-banner[data-kind="warn"] { background: color-mix(in oklch, var(--warn) 14%, var(--pal-bg)); }
+  .pal-banner .pal-act { flex: none; }
+  .pal-more { list-style: none; padding: 6px 0 2px; display: flex; justify-content: center; }
+}
+
+/* ---------- Phase 5: accessibility (console mode) ---------- */
+@layer states {
+  /* 48 px targets for every control in the console (WCAG 2.5.8 asks 24; the brief asks 48). */
+  html.cg-console .pal-act, html.cg-console .pal-resort, html.cg-console .pal-close { min-height: 48px; min-width: 48px; }
+  html.cg-console .pal-row { min-height: 52px; scroll-margin-block: 8px 72px; } /* the highlighted row is never hidden under the toolbar */
+  html.cg-console .pal-row[data-kind="more"] { justify-content: center; color: var(--cg-accent); }
+  html.cg-console .pal-empty { padding: 16px 12px; text-align: center; }
+  html.cg-console .pal-empty[hidden] { display: none; }
+  html.cg-console .pal-empty-title { margin: 0 0 4px; font-weight: 600; color: var(--pal-ink); }
+  html.cg-console .pal-row[aria-selected="true"] { outline: 2px solid var(--cg-accent); outline-offset: -2px; }
+}
+@layer utilities {
+  @media (forced-colors: active) {
+    html.cg-console .pal-row[aria-selected="true"] { outline: 2px solid Highlight; forced-color-adjust: none; }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "timeZone": "America/Toronto",
+  "timeoutMs": 8000,
+  "autoRereadMinutes": null,
+  "feed": null,
+  "sources": {
+    "gmail": null,
+    "stripe": null,
+    "gumroad": null,
+    "github": null,
+    "slack": null
+  }
+}

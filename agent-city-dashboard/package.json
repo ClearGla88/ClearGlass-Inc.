@@ -1,0 +1,10 @@
+{
+  "name": "agent-city-dashboard",
+  "private": true,
+  "type": "module",
+  "description": "Source and browser tests of the Agent City claude.ai artifact. This file also keeps the folder off the GitHub Pages site.",
+  "scripts": {
+    "test": "node test/suite.cjs && node test/unit.mjs",
+    "test:original": "node test/suite.cjs original --only=hidden-sheets-stay-hidden,connecting-is-not-an-error,refresh-restores-everything,browser-restart,db-unavailable-degrades"
+  }
+}
