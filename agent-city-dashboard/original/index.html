@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#04070b">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Agent City — Production · ClearGlass Inc.</title>
+  <meta name="claude:search" content="An isometric glass city dashboard where sixteen agent towers show their status, with data-source pylons and conduits between them. A day and night sky moves over a surrounding procedural city of roads, parks and a waterfront. Controls switch layers, scrub the hour of day and open an inspector for each tower.">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/palette.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#tower-list-heading">Skip to the tower list</a>
+
+  <noscript>
+    <div class="noscript">Agent City needs JavaScript to read its sources. Nothing is shown without a read.</div>
+  </noscript>
+
+  <div id="fixture-banner" class="fixture-banner" role="status" hidden></div>
+
+  <header class="hud-top glass" aria-label="City telemetry">
+    <div class="brand">
+      <div class="cg-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="40" height="40" focusable="false">
+          <circle class="cg-track" cx="24" cy="24" r="20"></circle>
+          <circle id="cg-arc" class="cg-arc" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="0 100"></circle>
+          <text x="24" y="28.5" text-anchor="middle" class="cg-letters">CG</text>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <p class="brand-org">CLEARGLASS INC.</p>
+        <h1 class="brand-title">Agent City — Production</h1>
+        <p class="brand-sub">"See Through Everything" — every number below comes from a real read, or it says so.</p>
+      </div>
+    </div>
+
+    <div class="telemetry" role="group" aria-label="Snapshot freshness and health">
+      <span id="fresh-badge" class="badge" data-fresh="not_read">AWAITING LIVE READ</span>
+      <span class="telemetry-item" title="Time until the snapshot crosses its next freshness boundary">
+        <span class="t-label">freshness</span>
+        <span id="fresh-countdown" class="t-value mono" aria-live="off">--:--</span>
+      </span>
+      <span id="health-pill" class="pill health" aria-live="polite">16 unknown · awaiting live read</span>
+      <span class="telemetry-item">
+        <span class="t-label" id="runtime-label">awaiting live read</span>
+        <span id="runtime-time" class="t-value mono">no snapshot</span>
+      </span>
+      <button id="reread-btn" class="btn btn-primary" type="button">
+        <span class="btn-spinner" aria-hidden="true"></span>
+        <span class="btn-label">Force Re-Read</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="hud-sources glass" aria-label="Live data sources">
+    <p id="resolver" class="resolver" role="status" aria-live="polite">Live sources: checking configuration…</p>
+    <ul id="source-strip" class="source-strip" role="list"></ul>
+  </section>
+
+  <nav class="layer-switch glass" aria-label="View mode">
+    <div id="layer-group" role="radiogroup" aria-label="City layer">
+      <button type="button" role="radio" data-layer="verdict" aria-checked="true">VERDICT</button>
+      <button type="button" role="radio" data-layer="freshness" aria-checked="false">FRESHNESS</button>
+      <button type="button" role="radio" data-layer="flows" aria-checked="false">DATA FLOWS</button>
+      <button type="button" role="radio" data-layer="ondemand" aria-checked="false">ON-DEMAND</button>
+      <button type="button" role="radio" data-layer="xray" aria-checked="false">X-RAY</button>
+    </div>
+    <p id="layer-legend" class="layer-legend"></p>
+    <div class="sky-ctl" role="group" aria-label="Sky clock. Decoration only, not data.">
+      <span class="sky-title">SKY</span>
+      <div id="sky-mode" role="radiogroup" aria-label="Sky clock mode">
+        <button type="button" role="radio" data-sky="live" aria-checked="true" title="Toronto local time">LIVE</button>
+        <button type="button" role="radio" data-sky="auto" aria-checked="false" title="One day every 4 minutes">AUTO</button>
+        <button type="button" role="radio" data-sky="manual" aria-checked="false" title="Pick an hour">SCRUB</button>
+      </div>
+      <input id="sky-hour" type="range" min="0" max="24" step="0.25" value="12" aria-label="Hour of day">
+      <button type="button" id="sky-pause" aria-pressed="false">PAUSE</button>
+      <span id="sky-label" class="mono sky-label" aria-live="off">--:--</span>
+    </div>
+  </nav>
+
+  <main id="city-stage" class="city-stage" aria-label="Agent City">
+    <canvas id="city-canvas" tabindex="0" role="img"
+      aria-label="Isometric view of the 16 Agent City towers. Use arrow keys to move between towers, Enter to open one."
+      aria-describedby="city-help"></canvas>
+    <p id="city-help" class="sr-only">Arrow keys move the selection. Enter opens the inspector. Plus and minus zoom. Zero resets the camera. Control K or slash opens the command palette.</p>
+    <div id="city-error" class="city-error glass" role="alert" hidden>
+      <h2>City renderer stopped</h2>
+      <p id="city-error-text"></p>
+      <p class="dim">The HUD, sources, inspector and grid still work. Data is not affected.</p>
+      <button type="button" id="city-error-retry" class="btn">Restart renderer</button>
+    </div>
+    <div id="tower-tip" class="tower-tip glass" role="tooltip" hidden></div>
+    <div id="announce" class="sr-only" aria-live="polite"></div>
+  </main>
+
+  <aside id="inspector" class="inspector glass" aria-labelledby="insp-title" hidden>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <header class="insp-head">
+      <div>
+        <p class="insp-eyebrow" id="insp-tier">Tier</p>
+        <h2 id="insp-title" class="insp-title">Agent</h2>
+      </div>
+      <button type="button" class="icon-btn" id="insp-close" aria-label="Close inspector">✕</button>
+    </header>
+    <div class="insp-body" id="insp-body"></div>
+  </aside>
+
+  <section id="panel" class="panel glass" aria-labelledby="panel-title" hidden>
+    <header class="panel-head">
+      <h2 id="panel-title">Panel</h2>
+      <button type="button" class="icon-btn" id="panel-close" aria-label="Close panel">✕</button>
+    </header>
+    <div id="panel-body" class="panel-body"></div>
+  </section>
+
+  <div id="popover" class="popover glass" role="dialog" aria-modal="false" aria-labelledby="popover-title" hidden></div>
+
+  <footer class="hud-bottom">
+    <div class="ticker glass" aria-label="Event ticker">
+      <span class="ticker-label mono">EVENTS</span>
+      <div class="ticker-track" id="ticker-track" aria-live="polite" aria-relevant="additions"></div>
+      <label class="scrubber" title="Snapshot history from this session">
+        <span class="sr-only">Snapshot timeline</span>
+        <input id="scrubber" type="range" min="0" max="0" value="0" step="1" disabled aria-valuetext="no snapshots yet">
+        <span id="scrubber-label" class="mono scrubber-label">no snapshots</span>
+      </label>
+    </div>
+    <nav class="dock glass" aria-label="Views">
+      <button type="button" data-view="city" aria-pressed="true"><span class="dock-icon" aria-hidden="true">⬡</span><span>City</span></button>
+      <button type="button" data-view="sources" aria-pressed="false"><span class="dock-icon" aria-hidden="true">⇶</span><span>Sources</span></button>
+      <button type="button" data-view="logs" aria-pressed="false"><span class="dock-icon" aria-hidden="true">≣</span><span>Logs</span></button>
+      <button type="button" data-view="alerts" aria-pressed="false"><span class="dock-icon" aria-hidden="true">△</span><span>Alerts</span><span id="alert-count" class="dock-count" hidden>0</span></button>
+      <button type="button" data-view="grid" aria-pressed="false"><span class="dock-icon" aria-hidden="true">▦</span><span>Grid</span></button>
+      <button type="button" id="palette-btn" class="dock-search" aria-keyshortcuts="Control+K Meta+K"><span aria-hidden="true">⌘K</span><span>Search</span></button>
+    </nav>
+  </footer>
+
+  <section class="sr-only-focusable tower-list" aria-labelledby="tower-list-heading">
+    <h2 id="tower-list-heading" class="sr-only">Towers</h2>
+    <ul id="tower-list" role="list"></ul>
+  </section>
+
+  <div id="palette" class="palette-backdrop" hidden>
+    <div class="palette" role="dialog" aria-modal="true" aria-labelledby="palette-title" tabindex="-1">
+      <div id="pal-grip" class="pal-grip" aria-hidden="true"><span></span></div>
+      <header class="pal-head">
+        <h2 id="palette-title" class="pal-title">Search Agent City</h2>
+        <span id="pal-conn" class="pal-conn" data-conn="none"><span class="pal-dot" aria-hidden="true"></span><span class="pal-conn-text">No live feed connected</span></span>
+        <button type="button" id="pal-close" class="pal-close">Close</button>
+      </header>
+      <label id="palette-label" class="sr-only" for="palette-input">Jump to an agent, source, view or status filter</label>
+      <input id="palette-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go"
+        placeholder="Agent, source, view or status" role="combobox" aria-expanded="true"
+        aria-controls="palette-list" aria-autocomplete="list">
+      <div id="pal-banner" class="pal-banner" role="status" hidden></div>
+      <div class="pal-tools">
+        <div id="pal-actions" class="pal-actions" role="toolbar" aria-label="Row actions" hidden></div>
+        <button type="button" id="pal-resort" class="pal-resort" hidden>0 updates · Re-sort</button>
+      </div>
+      <ul id="palette-list" class="palette-list" role="listbox" aria-labelledby="palette-title"></ul>
+      <p class="palette-hint mono">↑↓ move · Enter open · Esc close</p>
+      <p id="pal-live" class="sr-only" aria-live="polite"></p>
+    </div>
+  </div>
+</body>
+</html>

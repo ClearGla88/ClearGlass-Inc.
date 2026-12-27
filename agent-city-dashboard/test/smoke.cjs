@@ -1,0 +1,15 @@
+const path=require("path");const {serve,DocStore,launch,newContext,watch}=require("./harness.cjs");
+(async()=>{const site=await serve(path.resolve(__dirname,"..","source"));const b=await launch();const store=new DocStore();
+const ctx=await newContext(b,store,{useDelayMs:{mcp:1500}});const p=await ctx.newPage();const errs=watch(p);
+await p.goto(site.url,{waitUntil:"load"});await p.waitForTimeout(700);
+const pills=async()=>p.evaluate(()=>[...document.querySelectorAll(".src-pill")].map(b=>`${b.dataset.kind}: ${b.querySelector(".src-state").textContent}`));
+console.log("while connecting:",JSON.stringify(await pills()), "alerts:",await p.evaluate(()=>document.querySelector("#alert-count").hidden?"hidden":document.querySelector("#alert-count").textContent));
+await p.waitForFunction(()=>/3 read OK/.test(document.querySelector("#resolver").textContent),null,{timeout:15000});
+await p.waitForTimeout(2500);
+console.log("after reads:",JSON.stringify(await pills()));
+console.log("db writes:",store.writes().map(w=>`${w.op} ${w.path} ${w.size}b`));
+await p.click('.dock [data-view="logs"]');await p.waitForTimeout(300);
+console.log("persist line:",await p.evaluate(()=>document.querySelector(".persist-line span")?.textContent));
+console.log("sheets:",await p.evaluate(()=>["#panel","#inspector"].map(s=>s+" display="+getComputedStyle(document.querySelector(s)).display).join(", ")));
+console.log("errors:",errs.filter(e=>!/404/.test(e)));
+await b.close();site.close();})().catch(e=>{console.error(e);process.exit(1)});
