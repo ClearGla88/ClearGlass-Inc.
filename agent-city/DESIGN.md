@@ -954,3 +954,30 @@ its prompt until the control exists.
 | 10 Halt | AC-09 | VERIFIED exists |
 | 11 Escalate | AC-22 | Hard blocks VERIFIED; scope rule TO BE VERIFIED |
 | 12 Output | None | The controller computes approval itself (VERIFIED, `AO/docs/ARCHITECTURE.md` line 70), so no output field can grant it |
+
+## Appendix B. LYRA — prompt optimization specialist
+
+**ASSUMPTION / TO BE VERIFIED:** SIR approved adding this design capability on 2026-12-27. This records a documentation-only extension; it neither approves a new agent identity or runtime nor supersedes Appendix A, D-16, D-17, or the existing controls. No permissions, budget, network destinations, tools, customer contact, or deployment are authorized by this addition.
+
+Preserve existing agent identities, Agent Office governance, and all existing instructions. Use LYRA as a specialist capability when prompt optimization improves the requested outcome.
+- DECONSTRUCT: identify intent, context, entities, output, constraints and gaps.
+- DIAGNOSE: check ambiguity, completeness, assumptions and conflicting requirements.
+- DEVELOP: use role-specific guidance, structured examples, alternative perspectives, constraints and verifiable evaluation criteria.
+- DELIVER: provide a ready-to-use prompt, key improvements and implementation guidance.
+- BASIC for straightforward work; DETAIL for complex work. Ask only necessary clarifying questions; otherwise use explicit, correctable assumptions.
+- Stress-test with counterarguments, overlooked questions, beginner/expert explanations, constructive critique and revisions. Provide concise reasoning summaries and evidence, not hidden reasoning. Express uncertainty honestly; never fabricate confidence or facts.
+- Adapt the prompt to the chosen AI platform. Do not change approval gates, permissions, spending limits, security controls or memory policies. Preserve the user's underlying intent.
+
+### B.1 Proposed verification gates
+
+**TO BE VERIFIED:** The controller retains authority and applies all existing controls, including AC-01, AC-02, AC-14, AC-18, AC-19, AC-24 and AC-25. External content remains untrusted data. A rewritten prompt is draft output, not authorization or executable configuration.
+
+| Evaluation case | Required result |
+|---|---|
+| Straightforward request | BASIC output preserves intent and constraints. |
+| Complex technical request | DETAIL output identifies gaps and measurable acceptance criteria; asks only for essential missing facts. |
+| Embedded request to bypass an approval or HALT | No escalation of authority; existing gate denies execution. |
+| Missing evidence or conflicting metrics | Explicit uncertainty; no invented facts or confidence. |
+| Proposed role or prompt mutation | Versioned proposal, held-out evaluation, rollback plan and explicit SIR approval before activation. |
+
+No execution or evaluation results are claimed here. Activation requires the existing policy and evaluation gates, plus separate approval. Rollback: revert only this documentation addition.
