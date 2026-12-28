@@ -4,7 +4,7 @@
 
 Everything this package could not settle. Each item is tagged with who has to settle it: [DECISION REQUIRED] for the founders or the board, [LEGAL REVIEW] for a lawyer or tax adviser, [CONFIRM] for a fact to check with its source. `STATUS.md` counts the same tags document by document.
 
-Order matters. Section A blocks filing. Sections B and C block the first meeting. Section D can be closed as the plan runs.
+Order matters. Section A blocks filing. Sections B and C block the first meeting. Section D can be closed as the plan runs. Section E records each question the owner or the board has settled, with the date; a settled question keeps its number.
 
 ---
 
@@ -47,7 +47,6 @@ Order matters. Section A blocks filing. Sections B and C block the first meeting
 | B11 | [CONFIRM] Which documents the chosen bank requires, and whether its online banking enforces two-person approval | Needed for the banking resolutions | Treasurer | doc 6 |
 | B12 | [CONFIRM] Whether a CRA Business Number is issued with the incorporation | The CRA says an Ontario incorporation is assigned one automatically, but does not say whether that covers a not-for-profit corporation. Check the incorporation confirmation; if there is no number, the Treasurer registers for one | Treasurer | [L-26] |
 | B13 | [DECISION REQUIRED] A supporter list, or a class of members? | Members under the Act vote, and the by-laws set who is a member. The prompt's "membership programs" should be a supporter list unless the board wants supporters to vote (doc 16.3) | Board | [L-35] [L-41] |
-| B14 | [DECISION REQUIRED] How far back does a past tie to ClearGlass Inc. count against a director's independence? | The screen in doc 20.2 needs a look-back period for former staff, contractors and advisers. Three years is proposed | Founders | doc 20 |
 | B15 | [LEGAL REVIEW] What personal liabilities does a director of the Institute carry beyond the duty of care, and what can the Institute lawfully do to protect directors before it has money or insurance? | Candidates will ask before they consent. Indemnity has conditions, and insurance for a charitable corporation is limited by the Charities Accounting Act. Ask in the same engagement as doc 19 | Counsel | [L-30] [L-39] [L-40] |
 | B16 | [CONFIRM] Which director details the Ontario Business Registry makes public | Candidates should know what of theirs becomes public before they agree to be named in the articles | Secretary | [L-07] |
 
@@ -84,6 +83,12 @@ Order matters. Section A blocks filing. Sections B and C block the first meeting
 | D9 | [CONFIRM] The GST/HST position before the first fee or ticket: the small-supplier test for a non-profit that is not yet a registered charity | Treasurer | [L-47] |
 | D10 | [CONFIRM] Payroll deductions account, workplace safety insurance and Employer Health Tax, before the first employee | Treasurer | doc 16 |
 | D11 | [CONFIRM] The accounting standard for the Institute's statements, and a chart of accounts with restricted-fund and contribution tracking to match | Treasurer | doc 15 |
+
+## E. Decided
+
+| # | Decision | Decided by | Date | Where it applies |
+|---|---|---|---|---|
+| B14 | A three-year look-back: a tie to ClearGlass Inc. in the last three years, as a director, officer, employee, contractor or adviser, counts against a director's independence | Owner | 2026-12-28 | Doc 20.2, item 3; the questionnaire in doc 20.6 |
 
 ## What is verified and what is not
 
