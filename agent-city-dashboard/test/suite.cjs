@@ -39,6 +39,14 @@ async function persistText(page) {
   await page.waitForSelector(".persist-line span", { timeout: 3000 }).catch(() => null);
   return page.evaluate(() => document.querySelector(".persist-line span")?.textContent ?? null);
 }
+// Press "Clear saved data", then confirm.
+async function clearSaved(page) {
+  await logRows(page);
+  await page.click(".persist-line button");
+  await page.waitForFunction(() => /Confirm/.test(document.querySelector(".persist-line button").textContent));
+  await page.click(".persist-line button");
+}
+const hasLog = async (page, re) => (await logRows(page)).some((r) => re.test(r.text));
 const ui = (page) => page.evaluate(() => ({
   layer: document.querySelector('#layer-group [aria-checked="true"]')?.dataset.layer,
   view: document.querySelector('.dock [aria-pressed="true"]')?.dataset.view,
@@ -282,6 +290,9 @@ const TEST_FEED = (minutesAgo) => {
     await readsDone(page);
     await until(async () => /can't be reached yet/.test(await persistText(page) ?? ""), 13000);
     assert(store.writes().length === 0, "no writes while the store has not answered");
+    await clearSaved(page);
+    await until(() => hasLog(page, /Saved data was not cleared: the saved state has not loaded yet/), 5000);
+    assert(store.writes().length === 0, "clearing wrote to a store that has not answered");
     assert(nonNoise(errors).length === 0, `console errors: ${nonNoise(errors)}`);
     await ctx.close();
   });
@@ -334,11 +345,11 @@ const TEST_FEED = (minutesAgo) => {
     const oldUids = new Set(events(store).map((e) => e.uid));
     await page.reload({ waitUntil: "load" });
     await readsDone(page);
-    await logRows(page);
-    await page.click(".persist-line button");
-    await page.waitForFunction(() => /Confirm/.test(document.querySelector(".persist-line button").textContent));
-    await page.click(".persist-line button");
-    await until(() => !store.docs.has(MAIN), 5000);
+    await clearSaved(page);
+    await until(() => store.docs.get(MAIN)?.clear && store.docs.get(FEED)?.clear && !events(store).some((e) => oldUids.has(e.uid)), 5000);
+    const mark = store.docs.get(MAIN).clear;
+    assert(store.docs.get(FEED).clear.gen === mark.gen, "the two documents carry different clear markers");
+    assert(Object.values(store.docs.get(MAIN).sources ?? {}).every((r) => Date.parse(r.as_of) > mark.at), "readings from before the clear are still saved");
     const ls = await page.evaluate(() => localStorage.getItem("agent-city.view.v1"));
     assert(ls === null, "browser view settings not cleared");
     const rows = await logRows(page);
@@ -350,6 +361,86 @@ const TEST_FEED = (minutesAgo) => {
     const after = events(store).map((e) => e.uid);
     assert(!after.some((u) => oldUids.has(u)), "events from before the clear were saved again");
     assert((await ui(page)).layer === "verdict", "view settings came back after clearing");
+    await ctx.close();
+  });
+
+  await test("clear-sticks-across-tabs", async () => {
+    const store = new DocStore();
+    const ctx = await newContext(browser, store, {});
+    const a = await open(ctx);
+    await readsDone(a.page);
+    await until(() => store.docs.get(MAIN)?.sources?.slack);
+    const b = await open(ctx);
+    await readsDone(b.page);
+    await sleep(2500);
+    const before = new Set(events(store).map((e) => e.uid));
+    assert(before.size > 0, "nothing was saved before the clear");
+    await clearSaved(a.page);
+    await until(() => store.docs.get(MAIN)?.clear, 5000);
+    await until(() => hasLog(b.page, /cleared in another view/), 6000);
+    assert(!(await logRows(b.page)).some((r) => r.restored), "the other tab still shows rows restored from before the clear");
+    await b.page.click("#reread-btn");
+    await readsDone(b.page);
+    await sleep(4000);
+    const after = events(store).map((e) => e.uid);
+    const back = after.filter((u) => before.has(u));
+    assert(back.length === 0, `${back.length} event(s) from before the clear were saved again by the other tab`);
+    assert(after.length > 0 && Object.keys(store.docs.get(MAIN).sources ?? {}).length > 0, "the other tab's activity after the clear was not saved");
+    await ctx.close();
+  });
+
+  await test("stale-save-after-clear-is-repaired", async () => {
+    const store = new DocStore();
+    const { ctx, page } = await firstVisit(store);
+    const stale = JSON.parse(JSON.stringify(store.docs.get(MAIN)));
+    const oldUids = new Set(stale.events.map((e) => e.uid));
+    await clearSaved(page);
+    await until(() => store.docs.get(MAIN)?.clear, 5000);
+    const mark = store.docs.get(MAIN).clear;
+    await sleep(1000);
+    // A save from a view that had not seen the clear lands after it.
+    store.handle("set", MAIN, stale);
+    await until(() => {
+      const d = store.docs.get(MAIN);
+      return d?.clear?.gen === mark.gen && !(d.events ?? []).some((e) => oldUids.has(e.uid));
+    }, 8000);
+    const d = store.docs.get(MAIN);
+    assert(Object.values(d.sources ?? {}).every((r) => Date.parse(r.as_of) > mark.at), "readings from before the clear came back");
+    await ctx.close();
+  });
+
+  await test("newer-save-is-never-cleared", async () => {
+    const store = new DocStore();
+    store.handle("set", MAIN, { schema: 2, saved_at: new Date().toISOString(), writer: "s-later", sources: {}, events: [], note: "written by a later version" });
+    const ctx = await newContext(browser, store, {});
+    const { page, errors } = await open(ctx);
+    await until(async () => /left untouched/.test(await persistText(page) ?? ""), 8000);
+    const writesBefore = store.writes().length;
+    await clearSaved(page);
+    await until(() => hasLog(page, /Saved data was not cleared: it comes from a newer version/), 5000);
+    assert(store.docs.get(MAIN).schema === 2 && store.docs.get(MAIN).note === "written by a later version", "data from a newer version was overwritten");
+    assert(store.writes().length === writesBefore, `clearing wrote ${store.writes().length - writesBefore} time(s)`);
+    assert(nonNoise(errors).length === 0, `console errors: ${nonNoise(errors)}`);
+    await ctx.close();
+  });
+
+  await test("connector-error-keeps-last-good", async () => {
+    const store = new DocStore();
+    const { ctx, page } = await firstVisit(store);
+    const saved = store.docs.get(MAIN).sources.gmail;
+    assert(saved?.metrics?.unread_inbox_threads === 5, `the first visit should save 5 unread threads, saved ${JSON.stringify(saved?.metrics)}`);
+    await page.close();
+    ctx.ctl.mcpErrorResult = { Gmail: "Permission denied" };
+    const writesBefore = store.writes().length;
+    const { page: p2, errors } = await open(ctx);
+    await until(async () => /retry/.test((await pills(p2)).gmail ?? ""), 15000);
+    const p = await pills(p2);
+    assert(!/read OK/.test(p.gmail), `an error reply was shown as a good read: ${p.gmail}`);
+    await until(() => store.writes().length > writesBefore, 8000);
+    await sleep(2500);
+    const after = store.docs.get(MAIN).sources.gmail;
+    assert(after?.metrics?.unread_inbox_threads === 5 && after.as_of === saved.as_of, `the saved Gmail reading was replaced: ${JSON.stringify(after?.metrics)}`);
+    assert(nonNoise(errors).length === 0, `console errors: ${nonNoise(errors)}`);
     await ctx.close();
   });
 

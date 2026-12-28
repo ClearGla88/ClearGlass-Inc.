@@ -14,6 +14,11 @@
 // - The list saved is merged with the latest definitive snapshot, never with a cached one.
 // - Loading has a 10 s limit. After that the page says the saved state can't be reached
 //   yet, and keeps working without it.
+//
+// Clearing does not delete the documents. It replaces them with empty ones that carry a clear
+// marker ({gen, at}). Every save carries the newest marker it knows and leaves out anything
+// older than it, so a view that still holds older data, in another tab or on another device,
+// learns of the clear and doesn't save that data back.
 import { parseCityFeed, parseSourceBody } from "./feed.js";
 import { SOURCE_KINDS, ROSTER } from "./roster.js";
 import { parseTime } from "./freshness.js";
@@ -76,8 +81,25 @@ export function sanitizeFeedEntry(raw) {
 
 const feedKey = (e) => `${e.at}|${e.feed.generated_at}`;
 
-// What this view would save now. Pure. Items older than `since` (a clear) are left out.
-export function savedFromState(state, { since = 0 } = {}) {
+// A clear marker: gen counts clears, at is when the last one was made (ms). Pure.
+export function cleanClear(raw) {
+  if (!isObj(raw)) return null;
+  const gen = Number(raw.gen);
+  const at = Number(raw.at);
+  return Number.isInteger(gen) && gen > 0 && Number.isFinite(at) && at > 0 ? { gen, at } : null;
+}
+
+// True when clear marker a is newer than b (b may be null). The higher generation wins, so a
+// clear made from what a view has read is newer than that, whatever its clock says.
+export function isNewerClear(a, b) {
+  return Boolean(a) && (!b || a.gen > b.gen || (a.gen === b.gen && a.at > b.at));
+}
+
+const newestClear = (a, b) => (isNewerClear(b, a) ? b : a ?? null);
+
+// What this view would save now. Pure. Items older than `since` (a clear) are left out, and
+// the newest clear this view knows goes with both documents.
+export function savedFromState(state, { since = 0, clear = null } = {}) {
   const sources = {};
   for (const kind of SOURCE_KINDS) {
     const r = state.sources[kind]?.last_good;
@@ -92,31 +114,44 @@ export function savedFromState(state, { since = 0 } = {}) {
     .filter((h) => h.at > since)
     .map(sanitizeFeedEntry).filter(Boolean)
     .slice(-MAX_SAVED_FEED);
-  return { main: { schema: SCHEMA, sources, events }, feed: { schema: SCHEMA, entries } };
+  const main = { schema: SCHEMA, sources, events };
+  const feed = { schema: SCHEMA, entries };
+  const mark = cleanClear(clear);
+  if (mark) { main.clear = mark; feed.clear = mark; }
+  return { main, feed };
 }
 
 // Union of what the store holds and what this view has. Newest reading per source wins;
-// events and snapshots are joined by identity, oldest dropped first. Pure.
+// events and snapshots are joined by identity, oldest dropped first. The newest clear marker
+// of the two is kept, and nothing from before it survives. Pure.
 export function mergeMain(remote, local) {
+  const clear = newestClear(cleanClear(remote?.clear), cleanClear(local?.clear));
+  const cut = clear?.at ?? 0;
+  const keep = (r) => (r && parseTime(r.as_of) > cut ? r : null);
   const out = { schema: SCHEMA, sources: {}, events: [] };
   for (const kind of SOURCE_KINDS) {
-    const a = remote?.sources?.[kind] ? sanitizeReading(kind, remote.sources[kind]) : null;
-    const b = local?.sources?.[kind] ?? null;
+    const a = keep(remote?.sources?.[kind] ? sanitizeReading(kind, remote.sources[kind]) : null);
+    const b = keep(local?.sources?.[kind] ?? null);
     const pick = !a ? b : !b ? a : parseTime(b.as_of) >= parseTime(a.as_of) ? b : a;
     if (pick) out.sources[kind] = pick;
   }
   const byUid = new Map();
   const remoteEvents = Array.isArray(remote?.events) ? remote.events.map(sanitizeEvent).filter(Boolean) : [];
-  for (const e of [...remoteEvents, ...(local?.events ?? [])]) byUid.set(e.uid, e);
+  for (const e of [...remoteEvents, ...(local?.events ?? [])]) if (e.at > cut) byUid.set(e.uid, e);
   out.events = [...byUid.values()].sort((x, y) => x.at - y.at || (x.uid < y.uid ? -1 : 1)).slice(-MAX_SAVED_EVENTS);
+  if (clear) out.clear = clear;
   return out;
 }
 
 export function mergeFeed(remote, local) {
+  const clear = newestClear(cleanClear(remote?.clear), cleanClear(local?.clear));
+  const cut = clear?.at ?? 0;
   const byKey = new Map();
   const remoteEntries = Array.isArray(remote?.entries) ? remote.entries.map(sanitizeFeedEntry).filter(Boolean) : [];
-  for (const e of [...remoteEntries, ...(local?.entries ?? [])]) byKey.set(feedKey(e), e);
-  return { schema: SCHEMA, entries: [...byKey.values()].sort((x, y) => x.at - y.at).slice(-MAX_SAVED_FEED) };
+  for (const e of [...remoteEntries, ...(local?.entries ?? [])]) if (e.at > cut) byKey.set(feedKey(e), e);
+  const out = { schema: SCHEMA, entries: [...byKey.values()].sort((x, y) => x.at - y.at).slice(-MAX_SAVED_FEED) };
+  if (clear) out.clear = clear;
+  return out;
 }
 
 // Drop the oldest list items until the document fits under the store's size limit.
@@ -154,6 +189,8 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
   let blocked = false;
   let announced = false;
   let since = 0;
+  let known = null; // the newest clear marker this view has seen or made
+  let newer = false; // the store holds data from a newer version of this page
   let timer = 0;
   const unsubs = [];
 
@@ -178,6 +215,7 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
     if (body && Number(body.schema) > SCHEMA) {
       if (!blocked) {
         blocked = true;
+        newer = true;
         writesEnabled = false;
         clearTimeout(waitTimer);
         store.setPersist({ status: "newer", detail: "saved by a newer version of this page, so it is not overwritten" });
@@ -185,6 +223,8 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
       }
       return;
     }
+    const mark = cleanClear(body?.clear);
+    if (isNewerClear(mark, known)) adoptClear(mark);
     // Hydrate only while this view is starting: later changes from other tabs are merged
     // into what gets saved, but not replayed onto this screen.
     if (body && !definitive[which]) {
@@ -197,7 +237,7 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
     remote[which] = body;
     if (!definitive[which]) {
       definitive[which] = true;
-      if (which === "main" && body?.saved_at) store.setPersist({ restoredFrom: body.saved_at });
+      if (which === "main" && body?.saved_at && !isEmptyMain(mergeMain(body, null))) store.setPersist({ restoredFrom: body.saved_at });
     }
     if (definitive.main && definitive.feed && !writesEnabled && !blocked) {
       writesEnabled = true;
@@ -205,6 +245,28 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
       store.setPersist({ status: "ready", detail: null });
       announce();
       schedule();
+    }
+    // A save from a view that had not seen the newest clear landed after it. Saving again puts
+    // the clear back and leaves out what it removed.
+    if (writesEnabled && body && isNewerClear(known, mark)) {
+      lastSaved[which] = null;
+      schedule();
+    }
+  }
+
+  // A clear made elsewhere: what this view restored from before it leaves the screen. A view
+  // that is already running saves only activity from now on, as the clearing view does; a view
+  // still starting drops only what is older than the clear.
+  function adoptClear(mark) {
+    known = mark;
+    since = Math.max(since, mark.at, announced ? now() : 0);
+    if (restored.events + restored.readings + restored.snapshots > 0) {
+      restored.events = restored.readings = restored.snapshots = 0;
+      store.forgetRestored();
+    }
+    if (announced) {
+      store.setPersist({ restoredFrom: null });
+      store.log("persist", "Saved data was cleared in another view. Only activity from now on is saved.", { level: "info" });
     }
   }
 
@@ -233,7 +295,7 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
 
   function saveNow() {
     if (!writesEnabled || stopped) return Promise.resolve();
-    const local = savedFromState(store.getState(), { since });
+    const local = savedFromState(store.getState(), { since, clear: known });
     return Promise.all([write("main", local.main), write("feed", local.feed)]);
   }
 
@@ -331,26 +393,44 @@ export function startPersistence(store, { claude = globalThis.window?.claude, se
       timer = 0;
       return saveNow();
     },
-    // Delete what is saved and take restored items off the screen. New activity after
-    // this moment is saved again.
+    // Replace what is saved with empty documents that carry a clear marker, and take restored
+    // items off the screen. Other views see the marker and stop saving what came before it.
+    // New activity after this moment is saved again. Refused until the saved state has loaded,
+    // because the marker's generation must follow the newest one in the store, and refused for
+    // data from a newer version of this page, which is never overwritten.
     async clear() {
+      if (docs.main && docs.feed && (newer || !(definitive.main && definitive.feed))) {
+        const why = newer ? "it comes from a newer version of this page" : "the saved state has not loaded yet";
+        store.log("persist", `Saved data was not cleared: ${why}. Browser view settings were cleared.`, { level: "warn" });
+        return false;
+      }
       const wasOn = writesEnabled;
       writesEnabled = false;
       clearTimeout(timer);
       timer = 0;
       await Promise.allSettled([inflight.main, inflight.feed]);
+      const at = now();
+      const mark = { gen: (known?.gen ?? 0) + 1, at };
       let failure = null;
       if (docs.main && docs.feed) {
+        const stamp = { saved_at: new Date(at).toISOString(), writer: session };
+        const bodies = {
+          main: { schema: SCHEMA, clear: mark, ...stamp, sources: {}, events: [] },
+          feed: { schema: SCHEMA, clear: mark, ...stamp, entries: [] },
+        };
         try {
-          await docs.main.delete();
-          await docs.feed.delete();
+          for (const which of ["main", "feed"]) {
+            await docs[which].set(bodies[which]);
+            remote[which] = bodies[which];
+          }
         } catch (err) {
           failure = typeof err?.code === "string" ? err.code : "unavailable";
         }
       }
-      since = now();
-      remote.main = remote.feed = null;
+      known = mark;
+      since = Math.max(since, at);
       lastSaved.main = lastSaved.feed = null;
+      restored.events = restored.readings = restored.snapshots = 0;
       store.forgetRestored();
       if (failure) {
         store.log("persist", `Clearing saved data failed (${failure}). Try again later.`, { level: "bad" });
