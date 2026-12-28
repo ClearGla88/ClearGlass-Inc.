@@ -60,6 +60,8 @@ function fakeClaude(baseOpts) {
       await sleep(opts.mcpCallDelayMs ?? 50);
       window.__mcpCalls = (window.__mcpCalls ?? 0) + 1;
       if (opts.mcpFail?.[server]) throw new Error(opts.mcpFail[server]);
+      // A reply that resolves but is flagged as a tool error, as some connector bridges send.
+      if (opts.mcpErrorResult?.[server]) return { isError: true, content: [{ type: "text", text: opts.mcpErrorResult[server] }] };
       const fn = MCP[server]?.[tool];
       if (!fn) throw new Error(`no fake for ${server}.${tool}`);
       return fn();

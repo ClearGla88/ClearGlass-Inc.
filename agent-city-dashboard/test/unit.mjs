@@ -1,4 +1,5 @@
-import { savedFromState, mergeMain, mergeFeed, fitToSize, MAX_DOC_BYTES, MAX_SAVED_EVENTS, MAX_SAVED_FEED, sanitizeEvent, sanitizeReading } from "../source/js/core/persist.js";
+import { savedFromState, mergeMain, mergeFeed, fitToSize, MAX_DOC_BYTES, MAX_SAVED_EVENTS, MAX_SAVED_FEED, sanitizeEvent, sanitizeReading, cleanClear, isNewerClear } from "../source/js/core/persist.js";
+import { stripeMetrics, connectorResult, connectorAdapters } from "../source/js/adapters/connectors.js";
 import { SOURCE_KINDS } from "../source/js/core/roster.js";
 const ok = (c, m) => { if (!c) { console.log("FAIL", m); process.exitCode = 1; } else console.log("PASS", m); };
 const now = Date.now(), iso = (t) => new Date(t).toISOString();
@@ -39,3 +40,39 @@ ok(sanitizeEvent({ uid: "s:1", at: "soon", text: "x" }) === null, "event with a 
 ok(sanitizeEvent({ uid: "s:1", at: now, text: "x", level: "evil", kind: "<b>" }).level === "info", "unknown level and kind normalised");
 ok(sanitizeReading("gmail", { ...reading("gmail", now), evidence: { simulated: true } }) === null, "simulated reading never saved");
 ok(sanitizeReading("gmail", { as_of: "yesterday", metrics: {} }) === null, "reading without a valid time refused");
+// clear markers: nothing from before a clear survives a merge, and the newest clear wins
+const cut = now - 60_000;
+const tomb = { schema: 1, clear: { gen: 1, at: cut }, sources: {}, events: [] };
+const cleared = mergeMain(tomb, local.main);
+ok(cleared.clear?.gen === 1 && cleared.events.length > 0 && cleared.events.length < local.main.events.length && cleared.events.every((e) => e.at > cut), "merge drops events from before a clear and keeps the marker");
+const oldReading = mergeMain(tomb, { sources: { gmail: { ...reading("gmail", cut - 1000), evidence: undefined } }, events: [] });
+ok(!oldReading.sources.gmail, "merge drops a reading from before a clear");
+ok(mergeMain({ ...tomb, clear: { gen: 2, at: cut - 5000 } }, { ...local.main, clear: { gen: 1, at: cut } }).clear.gen === 2, "the clear with the higher generation wins, whatever its time");
+const feedCut = now - 5 * 60_000;
+const feedCleared = mergeFeed({ schema: 1, clear: { gen: 1, at: feedCut }, entries: [] }, local.feed);
+ok(feedCleared.clear?.gen === 1 && feedCleared.entries.length > 0 && feedCleared.entries.every((e) => e.at > feedCut), "feed merge drops snapshots from before a clear");
+ok([{ gen: 0, at: now }, { gen: 1.5, at: now }, { gen: 1, at: "x" }, null, "1"].every((m) => cleanClear(m) === null), "malformed clear markers refused");
+ok(isNewerClear({ gen: 2, at: 1 }, { gen: 1, at: 9 }) && !isNewerClear({ gen: 1, at: 5 }, { gen: 1, at: 5 }) && isNewerClear({ gen: 1, at: 1 }, null), "clear ordering: generation first, then time");
+const late = savedFromState(state, { since: now + 1, clear: { gen: 3, at: now } });
+ok(!Object.keys(late.main.sources).length && !late.main.events.length && !late.feed.entries.length, "readings, events and snapshots older than since are not saved");
+ok(late.main.clear?.gen === 3 && late.feed.clear?.gen === 3, "the clear marker goes with both documents");
+// Stripe amounts: minor units per currency
+const bal = stripeMetrics({ available: [{ currency: "jpy", amount: 500 }, { currency: "kwd", amount: 1234 }, { currency: "cad", amount: 1234 }, { currency: "ugx", amount: 50000 }, { currency: "isk", amount: 50000 }],
+  pending: [{ currency: "cad", amount: 10 }, { currency: "cad", amount: 20 }] });
+ok(bal.available_jpy === 500, "JPY is zero-decimal: 500 is 500 yen");
+ok(bal.available_kwd === 1.234, "KWD is three-decimal: 1234 is 1.234 KWD");
+ok(bal.available_cad === 12.34, "CAD is two-decimal: 1234 is 12.34 CAD");
+ok(bal.available_ugx === 500 && bal.available_isk === 500, "UGX and ISK amounts stay two-decimal in the API");
+ok(bal.pending_cad === 0.3, `rows are summed in minor units: 10 + 20 cents is 0.3 (got ${bal.pending_cad})`);
+// connector error replies are failed reads, never readings
+const errReply = { isError: true, content: [{ type: "text", text: "Permission denied" }] };
+let thrown = null;
+try { connectorResult(errReply); } catch (e) { thrown = e.message; }
+ok(thrown !== null && /Permission denied/.test(thrown), "a reply flagged isError is thrown with its text, not parsed as data");
+ok(connectorResult({ payload: { threads: [] } }).threads.length === 0 && connectorResult({ threads: [1] }).threads.length === 1, "normal replies still give their payload");
+const adapters = connectorAdapters({ callTool: async () => errReply }, 5000);
+for (const kind of ["gmail", "stripe", "slack"]) {
+  let outcome = "resolved";
+  try { await adapters[kind].read(new AbortController().signal); } catch { outcome = "rejected"; }
+  ok(outcome === "rejected", `${kind}: an error reply rejects the read, so the store keeps the last good reading`);
+}
