@@ -93,7 +93,7 @@ Say all of this in the first conversation. A director who learns it later has gr
 | 5 | Apply the screen. Send any doubtful answer to counsel | Founder; counsel | Screen result per candidate | Counsel's note |
 | 6 | Candidates meet each other and the founder; offices discussed | Founder | Proposed board and offices | Notes |
 | 7 | Founders decide the three directors and their offices, and hold one alternate (risk 8) | Founders | Decision | Written record, private |
-| 8 | After the path decision and final articles: each director signs the consent (doc 5.2) | Each director | Three signed consents | Minute book, tab 3 |
+| 8 | After the path decision and final articles: each director confirms in writing that their questionnaire answers still hold, then signs the consent (doc 5.2). Months may pass after step 4, and a new tie can arise in that time | Each director | Written confirmations; three signed consents | Private folder; minute book, tab 3 |
 | 9 | Report to this package only that the consents are signed and where they are kept. That, and nothing else, records `gates.three_director_consents` | Founder | Status record | `data/status.json` |
 
 ### Independence questionnaire
