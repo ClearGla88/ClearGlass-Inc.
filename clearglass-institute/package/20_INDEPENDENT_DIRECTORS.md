@@ -2,7 +2,7 @@
 
 > **Status notice.** ClearGlass Institute is a proposed organization. It has not been incorporated. ClearGlass Institute is not currently a registered charity with the Canada Revenue Agency. Donations are not eligible for official charitable tax receipts. Documents in this folder are drafts and templates, not legal advice. Signed originals belong in the minute book, not in this repository.
 
-How to find, screen and sign up the two directors who have no tie to the founder or ClearGlass Inc. Doc 14.3 already recommends two independent directors rather than one. This document is the method. It records no decision. [DECISION REQUIRED] who the directors are and which office each holds is the founders' call (doc 13, A10 and B3).
+How to find, screen and sign up the two directors who have no tie to the founder or ClearGlass Inc. Doc 14.3 already recommends two independent directors rather than one. This document is the method. It records one decision, the owner's three-year look-back (20.2, item 3). [DECISION REQUIRED] who the directors are and which office each holds is the founders' call (doc 13, A10 and B3).
 
 Never write a candidate's name, address, employer or answers into this repository. Keep the long list, the questionnaires and the signed consents in a private folder and then in the minute book.
 
@@ -30,7 +30,7 @@ Under Path B the board test matters less, but the conflict, employee and banking
 
 1. They are the founder's spouse or partner, child, parent, sibling or in-law, or live in the founder's household.
 2. They hold shares, options or any other ownership interest in ClearGlass Inc.
-3. They are, or were within the look-back period, a director, officer, employee, contractor or adviser of ClearGlass Inc. [DECISION REQUIRED] the look-back period; three years is proposed (doc 13, B14).
+3. They are, or were in the last three years, a director, officer, employee, contractor or adviser of ClearGlass Inc. The owner set the three-year look-back on 2026-12-28 (doc 13, section E, B14).
 4. They, or an organization where they make or influence buying decisions, are a client, prospective client, supplier or referral source of ClearGlass Inc.
 5. They owe money to, or are owed money by, the founder or ClearGlass Inc., beyond everyday consumer dealings.
 6. They are paid by the founder or ClearGlass Inc. in any other way, or expect to be.
@@ -86,14 +86,14 @@ Say all of this in the first conversation. A director who learns it later has gr
 
 | # | Step | Owner | Output | Evidence, kept privately |
 |---|---|---|---|---|
-| 1 | Agree the profile (20.3) and the screen (20.2), including the look-back period | Founders | Written profile | Private folder |
+| 1 | Agree the profile (20.3) and the screen (20.2) | Founders | Written profile | Private folder |
 | 2 | Build a long list of six to ten people | Founder | Long list | Private folder, never this repository |
 | 3 | First conversation, covering every point in 20.4. Send the draft articles, the draft by-law, the conflict policy (doc 4), doc 14.3 and the director commitment letter (doc 16.2) | Founder | Candidates who want to continue | Notes of each conversation |
 | 4 | Each candidate completes the questionnaire below and the conflict disclosure (doc 5.3) | Candidate | Completed forms | Private folder |
 | 5 | Apply the screen. Send any doubtful answer to counsel | Founder; counsel | Screen result per candidate | Counsel's note |
 | 6 | Candidates meet each other and the founder; offices discussed | Founder | Proposed board and offices | Notes |
 | 7 | Founders decide the three directors and their offices, and hold one alternate (risk 8) | Founders | Decision | Written record, private |
-| 8 | After the path decision and final articles: each director signs the consent (doc 5.2) | Each director | Three signed consents | Minute book, tab 3 |
+| 8 | After the path decision and final articles: each director confirms in writing that their questionnaire answers still hold, then signs the consent (doc 5.2). Months may pass after step 4, and a new tie can arise in that time | Each director | Written confirmations; three signed consents | Private folder; minute book, tab 3 |
 | 9 | Report to this package only that the consents are signed and where they are kept. That, and nothing else, records `gates.three_director_consents` | Founder | Status record | `data/status.json` |
 
 ### Independence questionnaire
@@ -102,7 +102,7 @@ The candidate answers yes or no to each line, and gives details for any yes. The
 
 1. Are you related to the founder by blood, marriage, common-law partnership or adoption, or do you live in the founder's household?
 2. Do you hold shares, options or any other ownership interest in ClearGlass Inc.?
-3. In the look-back period, have you been a director, officer, employee, contractor or adviser of ClearGlass Inc.?
+3. In the last three years, have you been a director, officer, employee, contractor or adviser of ClearGlass Inc.?
 4. Are you, or is an organization where you make or influence buying decisions, a client, prospective client, supplier or referral source of ClearGlass Inc.?
 5. Do you owe money to, or are you owed money by, the founder or ClearGlass Inc., beyond everyday consumer dealings?
 6. Are you paid by the founder or ClearGlass Inc. in any way, or do you expect to be?
