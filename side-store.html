@@ -641,7 +641,7 @@
       <div class="st-fact"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg><div><b>Everything under $10 CAD</b><span>Impulse-friendly price cap on every SKU</span></div></div>
       <div class="st-fact"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8H3v10h18zM3 8l2-4h14l2 4M12 12v3"/></svg><div><b>Bundle &amp; save automatically</b><span>3+ items 10% off · 5+ items 15% off</span></div></div>
       <div class="st-fact"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v8H3zM14 10h4l3 3v2h-7zM7 18a1.8 1.8 0 1 0 0-.01M18 18a1.8 1.8 0 1 0 0-.01"/></svg><div><b>Free shipping over $25</b><span>Flat $4.99 below the threshold</span></div></div>
-      <div class="st-fact"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c4.5-3.5 8-7.5 8-11.5A8 8 0 0 0 4 9.5C4 13.5 7.5 17.5 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><div><b>Burlington, Ontario</b><span>Prices in CAD · 13% HST at checkout</span></div></div>
+      <div class="st-fact"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c4.5-3.5 8-7.5 8-11.5A8 8 0 0 0 4 9.5C4 13.5 7.5 17.5 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg><div><b>Burlington, Ontario</b><span>Prices in CAD · no GST/HST charged</span></div></div>
     </section>
 
     <!-- ═══ Best sellers ═══ -->
@@ -808,7 +808,7 @@
       </div>
       <div class="st-why">
         <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="m9.5 12 2 2 3.5-4"/></svg><h3>Secure checkout</h3><p>Order by email and pay by Interac e-Transfer — no card details ever touch this site.</p></div>
-        <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg><h3>Transparent Canadian pricing</h3><p>Every price is in CAD with 13% HST shown at checkout. No surprises, no hidden fees.</p></div>
+        <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3"/></svg><h3>Transparent Canadian pricing</h3><p>Every price is in CAD. ClearGlass Inc. is not registered for GST/HST, so none is added. No surprises, no hidden fees.</p></div>
         <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg><h3>Practical, carefully selected products</h3><p>A tight catalogue of parts that earn their place — no filler, everything under $10.</p></div>
         <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L4 21l1.6-4.3A8.5 8.5 0 1 1 21 12z"/></svg><h3>Responsive customer support</h3><p>Questions and orders go straight to a real inbox, with confirmation within one business day.</p></div>
         <div class="st-why-card"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><h3>Clear product specifications</h3><p>Practical one-line specs on every card — lengths, gauges, counts, and connector types.</p></div>
@@ -861,7 +861,7 @@
         </ul>
       </div>
     </div>
-    <div class="st-foot-line">ClearGlass Inc. · Clarity Is Power · Burlington, Ontario · Prices in CAD, incl. 13% HST at checkout</div>
+    <div class="st-foot-line">ClearGlass Inc. · Clarity Is Power · Burlington, Ontario · Prices in CAD, no GST/HST charged</div>
   </div>
 </footer>
 
@@ -891,7 +891,8 @@
   var byId={};CATALOG.forEach(function(i){byId[i.id]=i;});
 
   // Pricing rules — mirror of apps/autostore/storefront/lib/pricing.mjs
-  var FREE_SHIP=2500, FLAT_SHIP=499, TAX_RATE=0.13, ORDER_EMAIL="desmondotieno@icloud.com";
+  // No GST/HST: ClearGlass Inc. is not registered for it. Change TAX_RATE only after registration.
+  var FREE_SHIP=2500, FLAT_SHIP=499, TAX_RATE=0, ORDER_EMAIL="desmondotieno@icloud.com";
   function cents(p){return Math.round(Number(p)*100);}
   function fmt(c){return "$"+(c/100).toFixed(2);}
   function bundleRate(q){var r=0;if(q>=5)r=0.15;else if(q>=3)r=0.10;return Math.min(r,0.15);}
@@ -1023,7 +1024,7 @@
     if(sortMode==="price-asc")list=list.slice().sort(function(a,b){return a.price-b.price;});
     else if(sortMode==="price-desc")list=list.slice().sort(function(a,b){return b.price-a.price;});
     else if(sortMode==="name")list=list.slice().sort(function(a,b){return a.name.localeCompare(b.name);});
-    $("#noteLine").textContent=list.length+" of "+CATALOG.length+" products shown · all prices in CAD, 13% HST at checkout.";
+    $("#noteLine").textContent=list.length+" of "+CATALOG.length+" products shown · all prices in CAD, no GST/HST charged.";
     if(!list.length){g.innerHTML='<div class="st-empty">No products match. Try another search or clear the filters.</div>';return;}
     g.innerHTML=list.map(cardHTML).join("");
   }
@@ -1065,7 +1066,7 @@
       '<button class="st-qv-close" type="button" aria-label="Close quick view">✕</button></div>'+
       '<h3>'+esc(it.name)+'</h3>'+
       '<p class="st-desc">'+esc(it.description)+'</p>'+
-      '<div class="st-priceline"><span class="st-price">'+fmt(cents(it.price))+'</span><span class="st-cur">CAD · 13% HST at checkout</span></div>'+
+      '<div class="st-priceline"><span class="st-price">'+fmt(cents(it.price))+'</span><span class="st-cur">CAD · no GST/HST</span></div>'+
       '<div class="st-card" data-id="'+it.id+'" style="padding:0;border:0;box-shadow:none!important;background:none!important">'+
         '<div class="st-buy">'+
           '<div class="st-qtysel" role="group" aria-label="Quantity">'+
@@ -1106,7 +1107,7 @@
       bar.classList.add("on");
       var p=price(cart);
       $("#cbCount").textContent=n+(n===1?" item":" items");
-      $("#cbTotal").textContent=fmt(p.tot)+" total incl. HST";
+      $("#cbTotal").textContent=fmt(p.tot)+" total";
     }else bar.classList.remove("on");
   }
   function renderCart(){
@@ -1141,7 +1142,6 @@
       '<div class="st-hint">'+hint+'</div>'+
       '<div class="st-sline"><span>Subtotal</span><span class="st-mono">'+fmt(p.sub)+'</span></div>'+disc+
       '<div class="st-sline"><span>Shipping</span>'+shipTxt+'</div>'+
-      '<div class="st-sline"><span>HST (13%)</span><span class="st-mono">'+fmt(p.tax)+'</span></div>'+
       '<div class="st-sline tot"><span>Total</span><span class="st-mono">'+fmt(p.tot)+'</span></div>'+
       '<a class="st-checkout" id="checkout">'+(API_BASE?"Pay securely by card →":"Order by Interac e-Transfer →")+'</a>'+
       '<p class="st-paynote" id="checkoutError" role="alert" hidden style="color:#ff8095"></p>'+
@@ -1170,7 +1170,6 @@
     body+="%0D%0A"+encodeURIComponent("Subtotal: "+fmt(p.sub));
     if(p.disc>0)body+="%0D%0A"+encodeURIComponent("Bundle discount ("+p.pct+"%): -"+fmt(p.disc));
     body+="%0D%0A"+encodeURIComponent("Shipping: "+(p.ship===0?"FREE":fmt(p.ship)));
-    body+="%0D%0A"+encodeURIComponent("HST (13%): "+fmt(p.tax));
     body+="%0D%0A"+encodeURIComponent("TOTAL: "+fmt(p.tot))+"%0D%0A%0D%0A";
     body+=encodeURIComponent("Send payment by Interac e-Transfer to "+ORDER_EMAIL+" and reply with your shipping address. We confirm within 1 business day.");
     var href="mailto:"+ORDER_EMAIL+"?subject="+encodeURIComponent("Side Store order — "+fmt(p.tot))+"&body="+body;

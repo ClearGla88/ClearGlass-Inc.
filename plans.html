@@ -171,7 +171,7 @@ footer.site a{color:#39d0c3}
            inputmode="numeric" aria-describedby="seatsHelp">
     <span id="seatsHelp" class="muted" style="color:#93a9b8;font-size:13.5px">Change this to see your total.</span>
   </div>
-  <p class="pl-fine">Prices are in Canadian dollars and are approximate. Applicable taxes are calculated at checkout and are not included above. Amounts may change with currency conversion or provider fees.</p>
+  <p class="pl-fine">Prices are in Canadian dollars and are approximate. No GST/HST is added. Amounts may change with currency conversion or provider fees.</p>
 </div></div>
 
 <section class="pl-sect" id="plans"><div class="pl-wrap">
@@ -222,14 +222,14 @@ footer.site a{color:#39d0c3}
     <div class="pl-mini"><h3>Consequential actions are gated</h3><p>Anything touching credentials, remote execution or data export is scored and routed to a human approval before it runs. Nothing consequential executes unattended.</p></div>
     <div class="pl-mini"><h3>Encrypted in transit and at rest</h3><p>TLS 1.2 or better in transit, encryption at rest server-side, scoped sessions with inactivity timeout, and per-endpoint rate limiting.</p></div>
     <div class="pl-mini"><h3>Card data never touches us</h3><p>Payments are processed by Stripe on their hosted page. ClearGlass never sees, stores or transmits a card number.</p></div>
-    <div class="pl-mini"><h3>Canadian tax handled correctly</h3><p>GST/HST is calculated at checkout from your billing address and itemised on every invoice.</p></div>
+    <div class="pl-mini"><h3>Canadian tax handled correctly</h3><p>ClearGlass Inc. is not registered for GST/HST, so none is added at checkout or on invoices.</p></div>
     <div class="pl-mini"><h3>Your data stays yours</h3><p>Export your audit ledger and operational data at any time. Cancelling does not hold your records hostage.</p></div>
   </div>
 </div></section>
 
 <section class="pl-sect"><div class="pl-wrap">
   <h2>Frequently asked questions</h2>
-  <details class="faq"><summary>Are these prices final?</summary><p>They are approximate and shown in Canadian dollars, before tax. Applicable GST/HST is calculated at checkout from your billing address. Amounts may change with currency conversion or payment-provider fees, and we will tell you before any change affects a renewal.</p></details>
+  <details class="faq"><summary>Are these prices final?</summary><p>They are approximate and shown in Canadian dollars. No GST/HST is added, because ClearGlass Inc. is not registered for GST/HST. Amounts may change with currency conversion or payment-provider fees, and we will tell you before any change affects a renewal.</p></details>
   <details class="faq"><summary>What happens after the 14-day trial?</summary><p>Nothing is charged during the trial. At the end, the plan you chose begins billing at the seat count you set. Cancel from the dashboard before the trial ends and you are not charged at all.</p></details>
   <details class="faq"><summary>Can I change seats mid-month?</summary><p>Yes. Added seats bill pro-rata for the remainder of the period. Removed seats credit against your next invoice rather than being refunded outright.</p></details>
   <details class="faq"><summary>What is the difference between monthly and annual?</summary><p>Annual is billed once for twelve months and works out about 16.7% cheaper — roughly two months free. Monthly is billed every month with no commitment and can be cancelled at any renewal.</p></details>
@@ -252,7 +252,7 @@ footer.site a{color:#39d0c3}
 
 <footer class="site"><div class="wrap">
   ClearGlass Inc. · Ontario, Canada · <a href="index.html">www.clearglassinc.com</a><br>
-  Prices in CAD, approximate and exclusive of tax. Applicable GST/HST is calculated at checkout.
+  Prices in CAD and approximate. No GST/HST is charged.
 </div></footer>
   <script defer src="/logo-badge.js"></script>
 <script defer src="/stealth-glass.js"></script>
@@ -300,14 +300,14 @@ footer.site a{color:#39d0c3}
         '<div class="pl-amt"><span class="cur">CAD</span> ' + fmt(per) + '</div>' +
         '<div class="pl-per">per seat / month' + (period === "annual" ? ", billed annually" : ", billed monthly") + '</div>' +
         '<div class="pl-total" aria-live="polite">' + seats + (seats === 1 ? ' seat' : ' seats') +
-          ' · <b>' + fmt(month) + '</b> / month<br><span class="muted">' + label + ' · plus applicable tax</span></div>' +
+          ' · <b>' + fmt(month) + '</b> / month<br><span class="muted">' + label + ' · no GST/HST added</span></div>' +
         '<ul>' + p.features.map(function(f){ return '<li>' + f + '</li>'; }).join('') + '</ul>' +
         '<a class="btn" href="mailto:desmond@clearglassinc.com?subject=' +
           encodeURIComponent('Guardian ' + p.name + ' — ' + seats + ' seats (' + period + ')') +
           '&body=' + encodeURIComponent(
             'Hi Desmond,\n\nWe would like to start a Guardian subscription.\n\nPlan: ' + p.name +
             '\nSeats: ' + seats + '\nBilling: ' + period +
-            '\nEstimated: ' + fmt(month) + ' / month before tax\n\nOrganization: \n') +
+            '\nEstimated: ' + fmt(month) + ' / month\n\nOrganization: \n') +
           '">Start your subscription</a>' +
         '</div>';
     }).join('');
