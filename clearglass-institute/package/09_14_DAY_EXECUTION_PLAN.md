@@ -22,7 +22,7 @@ From decision to a live page and a first brief. Day 0 is the day the founders ha
 |---|---|---|---|---|---|---|---|---|---|
 | P1 | Engage counsel with Ontario not-for-profit and charity experience | Founder | [START DATE] | [DUE DATE] | None | Engagement confirmed | Engagement letter | Filing on unreviewed drafts; the wrong corporate form | Founder decides whether to proceed without advice. Not recommended |
 | P2 | Obtain written advice on the questions in `13_OPEN_QUESTIONS.md`: Path A or B, tax status before registration, name, articles, by-law. Send counsel the brief in `19_COUNSEL_BRIEF.md` | Founder, Counsel | [START DATE] | [DUE DATE] | P1 | Written advice | Advice letter, filed under tab 13 of the minute book | Articles that must be amended; an unexpected tax position; a refused name | Founder |
-| P3 | Confirm three directors and their offices | Founder | [START DATE] | [DUE DATE] | None | Three names, with roles | Signed consents (step 1) | Cannot file; the plan stalls here | Founder. This is the step most likely to slip |
+| P3 | Confirm three directors and their offices, found and screened as in doc 20 | Founder | [START DATE] | [DUE DATE] | None | Three names, with roles | Signed consents (step 1) | Cannot file; the plan stalls here | Founder. This is the step most likely to slip |
 
 ## Days 0 to 14
 

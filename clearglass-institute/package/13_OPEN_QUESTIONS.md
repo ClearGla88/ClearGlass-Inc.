@@ -21,7 +21,7 @@ Order matters. Section A blocks filing. Sections B and C block the first meeting
 | A7 | [LEGAL REVIEW] Are purposes 4 and 5 purposes, or activities and powers that belong in a separate clause? | The CRA tests each purpose on its own if registration is sought | Counsel | [L-43] |
 | A8 | [LEGAL REVIEW] What dissolution wording satisfies both the Act and the CRA? | The founders asked for distribution to qualified donees. The Act limits a charitable corporation to a narrower group of recipients | Counsel | [L-19] |
 | A9 | [LEGAL REVIEW] Which special provisions must a charitable corporation's articles contain in Ontario? | Not verified for this package | Counsel | [L-30] |
-| A10 | [DECISION REQUIRED] Who are the three directors, and which holds each office? | Three individuals are required. At most one may be an employee. The founder's dual role needs independent directors | Founders | [L-01] [L-05] |
+| A10 | [DECISION REQUIRED] Who are the three directors, and which holds each office? | Three individuals are required. At most one may be an employee. The founder's dual role needs independent directors. Search and screening method: doc 20 | Founders | [L-01] [L-05] |
 | A11 | [CONFIRM] The registered office address in Burlington, and whether the registry accepts that type of address | Needed for the articles | Founder | [L-43] |
 | A12 | [CONFIRM] The filing form, the fee and the current processing time | The form number and fee come from private guides; processing time is not settled | Secretary | [L-07] |
 | A13 | [DECISION REQUIRED] Incorporate in Ontario, as this package assumes, or federally? | Doc 14.1 recommends Ontario: the activities are local, the package is built on the Ontario Act, and a federal corporation would also have to register in Ontario. Raised by the owner's prompt of 2026-11-15 | Founders | [L-52] |
@@ -36,7 +36,7 @@ Order matters. Section A blocks filing. Sections B and C block the first meeting
 |---|---|---|---|---|
 | B1 | [LEGAL REVIEW] Adopt By-law No. 1 as drafted, or the Ministry's standard by-laws with a short second by-law? | The standard by-laws apply by default after 60 days; either route works if chosen on purpose | Counsel | [L-18] |
 | B2 | [DECISION REQUIRED] Permit proxy voting by members? | The draft says no. The Act leaves it to the by-laws | Board | [L-34] |
-| B3 | [DECISION REQUIRED] Must a majority of directors be independent of ClearGlass Inc., or only one? | With three directors and one founder, two independent directors are needed for the conflict rules to work comfortably | Founders | [L-32] |
+| B3 | [DECISION REQUIRED] Must a majority of directors be independent of ClearGlass Inc., or only one? | With three directors and one founder, two independent directors are needed for the conflict rules to work comfortably. Doc 14.3 recommends two; doc 20 sets out how to find and screen them | Founders | [L-32] |
 | B4 | [DECISION REQUIRED] Does the bar on one person being both Chair and Executive Director apply from the first meeting? | The draft by-law applies it from the start | Board | by-law 8.6 |
 | B5 | [DECISION REQUIRED] The financial year end | Sets every annual deadline | Board | [L-13] [L-16] |
 | B6 | [DECISION REQUIRED] Audit, review engagement, or the permitted resolution to dispense with both in year one | Open only within the revenue limit for the Institute's type; lasts one year | Members | [L-06] [L-28] |
@@ -47,6 +47,9 @@ Order matters. Section A blocks filing. Sections B and C block the first meeting
 | B11 | [CONFIRM] Which documents the chosen bank requires, and whether its online banking enforces two-person approval | Needed for the banking resolutions | Treasurer | doc 6 |
 | B12 | [CONFIRM] Whether a CRA Business Number is issued with the incorporation | The CRA says an Ontario incorporation is assigned one automatically, but does not say whether that covers a not-for-profit corporation. Check the incorporation confirmation; if there is no number, the Treasurer registers for one | Treasurer | [L-26] |
 | B13 | [DECISION REQUIRED] A supporter list, or a class of members? | Members under the Act vote, and the by-laws set who is a member. The prompt's "membership programs" should be a supporter list unless the board wants supporters to vote (doc 16.3) | Board | [L-35] [L-41] |
+| B14 | [DECISION REQUIRED] How far back does a past tie to ClearGlass Inc. count against a director's independence? | The screen in doc 20.2 needs a look-back period for former staff, contractors and advisers. Three years is proposed | Founders | doc 20 |
+| B15 | [LEGAL REVIEW] What personal liabilities does a director of the Institute carry beyond the duty of care, and what can the Institute lawfully do to protect directors before it has money or insurance? | Candidates will ask before they consent. Indemnity has conditions, and insurance for a charitable corporation is limited by the Charities Accounting Act. Ask in the same engagement as doc 19 | Counsel | [L-30] [L-39] [L-40] |
+| B16 | [CONFIRM] Which director details the Ontario Business Registry makes public | Candidates should know what of theirs becomes public before they agree to be named in the articles | Secretary | [L-07] |
 
 ## C. Before anything is published
 
