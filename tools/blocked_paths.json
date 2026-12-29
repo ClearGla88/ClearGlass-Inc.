@@ -24,6 +24,14 @@
     {
       "path": "laptop.html",
       "reason": "Personal saved web page removed with the owner's approval (2026-12-24). Must not be re-published."
+    },
+    {
+      "path": "operations/procurement-readiness.html",
+      "reason": "Internal procurement status page removed from the public site with the owner's approval (2026-12-28). It listed unresolved supplier-registration blockers. Remove this entry only if the owner decides to publish a corrected page at this path."
+    },
+    {
+      "path": "operations/stripe-handoff.html",
+      "reason": "Internal Stripe setup runbook removed from the public site with the owner's approval (2026-12-28). Its tax setup steps conflicted with the site's no-GST/HST pricing. Remove this entry only if the owner decides to publish a corrected page at this path."
     }
   ]
 }
