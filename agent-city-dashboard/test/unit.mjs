@@ -116,3 +116,17 @@ ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'fa
 ok(paletteSource({...unstartedSource,connecting:false,last_good:savedReading}).stateText === 'Not set up · saved 2m ago', 'unconfigured source still labels old saved data without claiming live');
 ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'reading',last_good:{...savedReading,saved:false}}).stateText === 'Reading… · last good 2m ago', 'same-visit last-good data is not called restored');
 ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'read_ok',reading:reading('gmail',now),last_good:savedReading}).state === 'ok', 'only completed fresh live reading earns OK');
+
+// A filter count cannot present missing, partial or saved evidence as a fresh zero.
+const paletteFilter = (city, verdict = 'amber') => paletteModel(city, verdict, fixedNow).groups.flatMap(g => g.items).find(i => i.id === `filter-${verdict}`);
+const unreadCity = {feed: null, agents: ids.map(id => ({id, verdict:'unknown'}))};
+ok(paletteFilter(unreadCity).count === null && paletteFilter(unreadCity).stateText === 'No feed read', 'amber count unavailable before agent feed read');
+ok(paletteFilter(null).count === null && paletteFilter(null).stateText === 'No feed read', 'absent city does not render an amber zero');
+const partialCity = {...unreadCity, feed: {generated_at:iso(fixedNow)}, snapshotFreshness:'live', runtimeLabel:'live read'};
+partialCity.agents = partialCity.agents.map((a,i)=>({...a, verdict: i === 0 ? 'green' : 'unknown'}));
+ok(paletteFilter(partialCity).count === null && paletteFilter(partialCity).stateText === '0 classified · 15 unknown', 'partial coverage labels observed zero rather than all-clear');
+const completeCity = {...partialCity, agents:partialCity.agents.map(a=>({...a,verdict:'green'}))};
+ok(paletteFilter(completeCity).count === 0 && paletteFilter(completeCity).stateText === '0 classified' && paletteFilter(completeCity).countSuffix === ' classified', 'complete evidence preserves observed zero without claiming now');
+ok(paletteFilter({...completeCity, snapshotFreshness:'stale'}).count === null && paletteFilter({...completeCity, snapshotFreshness:'stale'}).stateText === '0 classified · stale snapshot', 'stale feed count cannot look current');
+ok(paletteFilter({...completeCity, feedOrigin:'saved'}).count === null && paletteFilter({...completeCity, feedOrigin:'saved'}).stateText === '0 classified · saved snapshot', 'saved count cannot look current');
+ok(paletteFilter({...completeCity, simulated:true}).count === null && paletteFilter({...completeCity, simulated:true}).stateText === '0 classified · simulation', 'simulation explicitly labeled');

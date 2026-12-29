@@ -170,7 +170,7 @@ h("span", { class: "pal-label" }, it.label)),
 h("span", { class: "pal-meta" },
 it.meta ? h("span", { class: "pal-sub" }, it.meta) : null,
 it.stateText ? h("span", { class: "pal-state", "data-state": it.state },
-countEl ? [countEl, h("span", { "aria-hidden": "true" }, " now")] : it.stateText) : null,
+countEl ? [countEl, h("span", {}, it.countSuffix)] : it.stateText) : null,
 it.chip ? h("span", { class: "pal-chip" }, it.chip) : null),
 h("span", { class: "pal-tag" }, it.tag));
 li.style.setProperty("view-transition-name", `pal-${it.id}`);
