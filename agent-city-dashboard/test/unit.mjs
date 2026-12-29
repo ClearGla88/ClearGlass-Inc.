@@ -102,3 +102,17 @@ await feedStore.rereadAll();
 const retained = deriveCity(feedStore.getState(), fixedNow);
 ok(retained.snapshotAt === unknownFailure.snapshotAt && retained.alerts.some(a => a.agent === 'finance' && a.level === 'bad'), 'failed re-read preserves last snapshot and reported failure alert');
 feedStore.destroy();
+
+// Palette must distinguish bridge startup and retained data from a current read.
+const { paletteModel } = await import('../source/js/ui/paletteModel.js');
+const { presentSource } = await import('../source/js/core/store.js');
+const paletteSource = (source) => paletteModel({agents: [], sourceByKind: {gmail: presentSource(source, now, 'UTC')}}, 'gmail', now).groups.flatMap(g=>g.items).find(i=>i.id === 'source-gmail');
+const unstartedSource = {kind:'gmail',configured:false,connecting:true,status:'not_read',last_good:null};
+ok(paletteSource(unstartedSource).stateText === 'Connecting…', 'palette shows connecting while the bridge starts');
+const savedReading = {...reading('gmail',now-120000),saved:true};
+ok(paletteSource({...unstartedSource,last_good:savedReading}).stateText === 'Connecting… · saved 2m ago', 'palette labels retained reading while connecting');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'reading',last_good:savedReading}).stateText === 'Reading… · saved 2m ago', 'palette labels retained reading while reading');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'failed',error:'fixture error',last_good:savedReading}).stateText === 'Read failed · saved 2m ago', 'palette labels retained reading when read fails');
+ok(paletteSource({...unstartedSource,connecting:false,last_good:savedReading}).stateText === 'Not set up · saved 2m ago', 'unconfigured source still labels old saved data without claiming live');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'reading',last_good:{...savedReading,saved:false}}).stateText === 'Reading… · last good 2m ago', 'same-visit last-good data is not called restored');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'read_ok',reading:reading('gmail',now),last_good:savedReading}).state === 'ok', 'only completed fresh live reading earns OK');

@@ -42,9 +42,14 @@ action: { type: "agent", id: r.id },
 }
 function sourceItem(k, s, now) {
 let state = "idle", stateText = "Not read yet", chip = null;
-if (s?.unconfigured) { state = "idle"; stateText = "Not set up"; chip = "Set up"; }
-else if (s?.status === "reading") { state = "idle"; stateText = "Reading…"; }
-else if (s?.status === "failed") { state = "bad"; stateText = "Read failed"; chip = "Retry"; }
+const retainedAt = parseTime(s?.lastGood?.as_of);
+const retainedAge = retainedAt === null ? null : fmtAge(now - retainedAt);
+const retainedNote = s?.lastGood ? ` · ${s.lastGood.saved ? "saved" : "last good"}${retainedAge ? " " + retainedAge : " · age unknown"}` : "";
+if (s?.connecting) { stateText = "Connecting…" + retainedNote; }
+else if (s?.unconfigured) { state = "idle"; stateText = "Not set up" + retainedNote; chip = "Set up"; }
+else if (s?.status === "reading") { state = "idle"; stateText = "Reading…" + retainedNote; }
+else if (s?.status === "failed") { state = "bad"; stateText = "Read failed" + retainedNote; chip = "Retry"; }
+else if (s?.status === "not_read" && s.lastGood) { stateText = "Not read this visit" + retainedNote; }
 else if (s?.status === "read_ok") {
 const at = parseTime(s.reading?.as_of);
 const age = at === null ? null : fmtAge(now - at);
