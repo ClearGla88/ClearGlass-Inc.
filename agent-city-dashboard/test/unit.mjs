@@ -76,3 +76,29 @@ for (const kind of ["gmail", "stripe", "slack"]) {
   try { await adapters[kind].read(new AbortController().signal); } catch { outcome = "rejected"; }
   ok(outcome === "rejected", `${kind}: an error reply rejects the read, so the store keeps the last good reading`);
 }
+// Feed evidence: an explicit failure must not pass as healthy merely because the counter is zero.
+const { deriveVerdict } = await import('../source/js/core/freshness.js');
+const { createStore, deriveCity } = await import('../source/js/core/store.js');
+const { parseCityFeed } = await import('../source/js/core/feed.js');
+const fixedNow = Date.parse('2026-12-28T12:00:00Z');
+const run = { last_run: iso(fixedNow - 60000), last_success: iso(fixedNow - 120000), failure_count: 0, run_state: 'failed' };
+const classify = (evidence, onDemand = false) => deriveVerdict({ evidence, onDemand, expectedEverySeconds: 1800, now: fixedNow });
+ok(classify(run) === 'red', 'reported failed run cannot be green with a zero failure counter');
+ok(classify(run, true) === 'red', 'reported failure cannot be hidden by on-demand amber');
+ok(classify({ ...run, last_run: null }) === 'unknown', 'missing run timestamp stays unknown');
+ok(classify({ ...run, last_run: iso(fixedNow + 600000) }) === 'unknown', 'future run timestamp stays unknown');
+ok(classify({ ...run, run_state: 'idle', last_success: run.last_run }) === 'green', 'confirmed successful run retains green verdict');
+ok(classify(null) === 'unknown', 'missing evidence never becomes green');
+const testFeed = parseCityFeed({ schema_version: 1, generated_at: iso(fixedNow), source: 'test://feed', simulated: true,
+  agents: [{ id: 'finance', expected_every_seconds: 1800 }], evidence: [{ agent_id: 'finance', source: 'test://finance', ...run, last_run: null }] });
+let refuseRead = false;
+const feedStore = createStore({ adapters: { feed: { mode: 'snapshot', async read() { if (refuseRead) throw new Error('synthetic read failure'); return testFeed; } }, sources: {} }, mode: 'fixture', clock: () => fixedNow });
+await feedStore.rereadAll();
+const unknownFailure = deriveCity(feedStore.getState(), fixedNow);
+ok(unknownFailure.agents.find(a => a.id === 'finance').verdict === 'unknown', 'incomplete failure evidence keeps the tower unknown');
+ok(unknownFailure.alerts.some(a => a.agent === 'finance' && a.level === 'bad' && /reported failed/i.test(a.text)), 'explicit failure stays visible in alerts despite missing run timestamp');
+refuseRead = true;
+await feedStore.rereadAll();
+const retained = deriveCity(feedStore.getState(), fixedNow);
+ok(retained.snapshotAt === unknownFailure.snapshotAt && retained.alerts.some(a => a.agent === 'finance' && a.level === 'bad'), 'failed re-read preserves last snapshot and reported failure alert');
+feedStore.destroy();

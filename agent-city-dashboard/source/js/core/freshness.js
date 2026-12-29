@@ -46,11 +46,12 @@ export function deriveVerdict({ evidence, onDemand, expectedEverySeconds, now, f
 amberAfter = 1.5, greyAfter = 3.0 }) {
 if (!evidence) return "unknown";
 const lastRun = parseTime(evidence.last_run);
-if (lastRun === null) return "unknown";
+if (lastRun === null || lastRun > now + futureSkewMs) return "unknown";
 const lastSuccess = parseTime(evidence.last_success);
+if (lastSuccess !== null && lastSuccess > now + futureSkewMs) return "unknown";
+if (evidence.run_state === "failed") return "red";
 if (lastSuccess === null) return "red";
 if ((evidence.failure_count ?? 0) > 0 && lastRun > lastSuccess) return "red";
-if (lastSuccess > now + futureSkewMs) return "unknown";
 if (onDemand) return "amber";
 if (typeof expectedEverySeconds !== "number" || !(expectedEverySeconds > 0)) return "unknown";
 const ageMs = now - lastSuccess;
