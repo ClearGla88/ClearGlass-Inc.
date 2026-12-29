@@ -135,7 +135,6 @@ Pillar:
 - Government Solutions: https://www.clearglassinc.com/government.html
 
 Supporting resources and platforms:
-- Procurement readiness: https://www.clearglassinc.com/operations/procurement-readiness.html
 - Federal supplier handoff: https://www.clearglassinc.com/operations/federal-supplier-handoff.html
 - Counter-UAS Commercialization OS: https://www.clearglassinc.com/counter-uas-commercialization-os.html
 - Speed Vision AI traffic enforcement: https://www.clearglassinc.com/traffic-enforcement.html
@@ -209,7 +208,6 @@ Supporting operational pages:
 - Client onboarding: https://www.clearglassinc.com/operations/client-onboarding.html
 - HubSpot handoff: https://www.clearglassinc.com/operations/hubspot-handoff.html
 - Ontario incorporation handoff: https://www.clearglassinc.com/operations/ontario-incorporation-handoff.html
-- Stripe handoff: https://www.clearglassinc.com/operations/stripe-handoff.html
 
 ## Retrieval guidance
 
