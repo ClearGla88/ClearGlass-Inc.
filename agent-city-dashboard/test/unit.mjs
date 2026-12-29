@@ -76,3 +76,57 @@ for (const kind of ["gmail", "stripe", "slack"]) {
   try { await adapters[kind].read(new AbortController().signal); } catch { outcome = "rejected"; }
   ok(outcome === "rejected", `${kind}: an error reply rejects the read, so the store keeps the last good reading`);
 }
+// Feed evidence: an explicit failure must not pass as healthy merely because the counter is zero.
+const { deriveVerdict } = await import('../source/js/core/freshness.js');
+const { createStore, deriveCity } = await import('../source/js/core/store.js');
+const { parseCityFeed } = await import('../source/js/core/feed.js');
+const fixedNow = Date.parse('2026-12-28T12:00:00Z');
+const run = { last_run: iso(fixedNow - 60000), last_success: iso(fixedNow - 120000), failure_count: 0, run_state: 'failed' };
+const classify = (evidence, onDemand = false) => deriveVerdict({ evidence, onDemand, expectedEverySeconds: 1800, now: fixedNow });
+ok(classify(run) === 'red', 'reported failed run cannot be green with a zero failure counter');
+ok(classify(run, true) === 'red', 'reported failure cannot be hidden by on-demand amber');
+ok(classify({ ...run, last_run: null }) === 'unknown', 'missing run timestamp stays unknown');
+ok(classify({ ...run, last_run: iso(fixedNow + 600000) }) === 'unknown', 'future run timestamp stays unknown');
+ok(classify({ ...run, run_state: 'idle', last_success: run.last_run }) === 'green', 'confirmed successful run retains green verdict');
+ok(classify(null) === 'unknown', 'missing evidence never becomes green');
+const testFeed = parseCityFeed({ schema_version: 1, generated_at: iso(fixedNow), source: 'test://feed', simulated: true,
+  agents: [{ id: 'finance', expected_every_seconds: 1800 }], evidence: [{ agent_id: 'finance', source: 'test://finance', ...run, last_run: null }] });
+let refuseRead = false;
+const feedStore = createStore({ adapters: { feed: { mode: 'snapshot', async read() { if (refuseRead) throw new Error('synthetic read failure'); return testFeed; } }, sources: {} }, mode: 'fixture', clock: () => fixedNow });
+await feedStore.rereadAll();
+const unknownFailure = deriveCity(feedStore.getState(), fixedNow);
+ok(unknownFailure.agents.find(a => a.id === 'finance').verdict === 'unknown', 'incomplete failure evidence keeps the tower unknown');
+ok(unknownFailure.alerts.some(a => a.agent === 'finance' && a.level === 'bad' && /reported failed/i.test(a.text)), 'explicit failure stays visible in alerts despite missing run timestamp');
+refuseRead = true;
+await feedStore.rereadAll();
+const retained = deriveCity(feedStore.getState(), fixedNow);
+ok(retained.snapshotAt === unknownFailure.snapshotAt && retained.alerts.some(a => a.agent === 'finance' && a.level === 'bad'), 'failed re-read preserves last snapshot and reported failure alert');
+feedStore.destroy();
+
+// Palette must distinguish bridge startup and retained data from a current read.
+const { paletteModel } = await import('../source/js/ui/paletteModel.js');
+const { presentSource } = await import('../source/js/core/store.js');
+const paletteSource = (source) => paletteModel({agents: [], sourceByKind: {gmail: presentSource(source, now, 'UTC')}}, 'gmail', now).groups.flatMap(g=>g.items).find(i=>i.id === 'source-gmail');
+const unstartedSource = {kind:'gmail',configured:false,connecting:true,status:'not_read',last_good:null};
+ok(paletteSource(unstartedSource).stateText === 'Connecting…', 'palette shows connecting while the bridge starts');
+const savedReading = {...reading('gmail',now-120000),saved:true};
+ok(paletteSource({...unstartedSource,last_good:savedReading}).stateText === 'Connecting… · saved 2m ago', 'palette labels retained reading while connecting');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'reading',last_good:savedReading}).stateText === 'Reading… · saved 2m ago', 'palette labels retained reading while reading');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'failed',error:'fixture error',last_good:savedReading}).stateText === 'Read failed · saved 2m ago', 'palette labels retained reading when read fails');
+ok(paletteSource({...unstartedSource,connecting:false,last_good:savedReading}).stateText === 'Not set up · saved 2m ago', 'unconfigured source still labels old saved data without claiming live');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'reading',last_good:{...savedReading,saved:false}}).stateText === 'Reading… · last good 2m ago', 'same-visit last-good data is not called restored');
+ok(paletteSource({...unstartedSource,configured:true,connecting:false,status:'read_ok',reading:reading('gmail',now),last_good:savedReading}).state === 'ok', 'only completed fresh live reading earns OK');
+
+// A filter count cannot present missing, partial or saved evidence as a fresh zero.
+const paletteFilter = (city, verdict = 'amber') => paletteModel(city, verdict, fixedNow).groups.flatMap(g => g.items).find(i => i.id === `filter-${verdict}`);
+const unreadCity = {feed: null, agents: ids.map(id => ({id, verdict:'unknown'}))};
+ok(paletteFilter(unreadCity).count === null && paletteFilter(unreadCity).stateText === 'No feed read', 'amber count unavailable before agent feed read');
+ok(paletteFilter(null).count === null && paletteFilter(null).stateText === 'No feed read', 'absent city does not render an amber zero');
+const partialCity = {...unreadCity, feed: {generated_at:iso(fixedNow)}, snapshotFreshness:'live', runtimeLabel:'live read'};
+partialCity.agents = partialCity.agents.map((a,i)=>({...a, verdict: i === 0 ? 'green' : 'unknown'}));
+ok(paletteFilter(partialCity).count === null && paletteFilter(partialCity).stateText === '0 classified · 15 unknown', 'partial coverage labels observed zero rather than all-clear');
+const completeCity = {...partialCity, agents:partialCity.agents.map(a=>({...a,verdict:'green'}))};
+ok(paletteFilter(completeCity).count === 0 && paletteFilter(completeCity).stateText === '0 classified' && paletteFilter(completeCity).countSuffix === ' classified', 'complete evidence preserves observed zero without claiming now');
+ok(paletteFilter({...completeCity, snapshotFreshness:'stale'}).count === null && paletteFilter({...completeCity, snapshotFreshness:'stale'}).stateText === '0 classified · stale snapshot', 'stale feed count cannot look current');
+ok(paletteFilter({...completeCity, feedOrigin:'saved'}).count === null && paletteFilter({...completeCity, feedOrigin:'saved'}).stateText === '0 classified · saved snapshot', 'saved count cannot look current');
+ok(paletteFilter({...completeCity, simulated:true}).count === null && paletteFilter({...completeCity, simulated:true}).stateText === '0 classified · simulation', 'simulation explicitly labeled');

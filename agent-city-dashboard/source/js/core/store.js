@@ -348,9 +348,11 @@ export function verdictReason(verdict, evidence, def, hasFeed, now = Date.now())
 if (!hasFeed) return "awaiting live read: no agent feed has been read";
 if (!evidence) return "NO DATA / SNAPSHOT: the snapshot has no evidence for this tower";
 if (!evidence.last_run) return "no run recorded";
+if (verdict === "red" && evidence.run_state === "failed") return "feed reports the last run failed";
 if (verdict === "red") return evidence.last_success ? `last run failed (${evidence.failure_count} failure${evidence.failure_count === 1 ? "" : "s"} since last success)` : "no successful run recorded";
 if (verdict === "amber" && def.zone === "onDemand") return "on-demand: no schedule to be late against";
 if (verdict === "unknown") {
+if (parseTime(evidence.last_run) > now + 300_000) return "last run is dated in the future: untrusted";
 if (parseTime(evidence.last_success) > now + 300_000) return "last success is dated in the future: untrusted";
 return "cadence not read: cannot judge lateness, so not green";
 }
@@ -475,6 +477,7 @@ if (snapshotFreshness === "stale") alerts.push({ level: "warn", text: "Snapshot 
 if (snapshotFreshness === "untrusted") alerts.push({ level: "bad", text: "Snapshot is dated in the future: clocks disagree." });
 for (const a of agents) {
 if (a.verdict === "red") alerts.push({ level: "bad", text: `${a.name} failed: ${a.reason}`, agent: a.id });
+else if (a.evidence?.run_state === "failed") alerts.push({ level: "bad", text: `${a.name} reported failed; run evidence is insufficient: ${a.reason}`, agent: a.id });
 if (a.verdict === "grey") alerts.push({ level: "warn", text: `${a.name} stale: ${a.reason}`, agent: a.id });
 }
 for (const s of sources) {

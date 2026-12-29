@@ -42,9 +42,14 @@ action: { type: "agent", id: r.id },
 }
 function sourceItem(k, s, now) {
 let state = "idle", stateText = "Not read yet", chip = null;
-if (s?.unconfigured) { state = "idle"; stateText = "Not set up"; chip = "Set up"; }
-else if (s?.status === "reading") { state = "idle"; stateText = "Reading…"; }
-else if (s?.status === "failed") { state = "bad"; stateText = "Read failed"; chip = "Retry"; }
+const retainedAt = parseTime(s?.lastGood?.as_of);
+const retainedAge = retainedAt === null ? null : fmtAge(now - retainedAt);
+const retainedNote = s?.lastGood ? ` · ${s.lastGood.saved ? "saved" : "last good"}${retainedAge ? " " + retainedAge : " · age unknown"}` : "";
+if (s?.connecting) { stateText = "Connecting…" + retainedNote; }
+else if (s?.unconfigured) { state = "idle"; stateText = "Not set up" + retainedNote; chip = "Set up"; }
+else if (s?.status === "reading") { state = "idle"; stateText = "Reading…" + retainedNote; }
+else if (s?.status === "failed") { state = "bad"; stateText = "Read failed" + retainedNote; chip = "Retry"; }
+else if (s?.status === "not_read" && s.lastGood) { stateText = "Not read this visit" + retainedNote; }
 else if (s?.status === "read_ok") {
 const at = parseTime(s.reading?.as_of);
 const age = at === null ? null : fmtAge(now - at);
@@ -66,11 +71,24 @@ const hasFeed = Boolean(city?.feed);
 const agents = ROSTER.map((r) => agentItem(r, city?.agents?.find((x) => x.id === r.id), hasFeed, now));
 const sources = SOURCE_KINDS.map((k) => sourceItem(k, city?.sourceByKind?.[k], now));
 const filters = ["red", "grey", "amber", "green", "unknown"].map((v) => {
-const n = city ? city.agents.filter((a) => a.verdict === v).length : 0;
+const n = city ? city.agents.filter((a) => a.verdict === v).length : null;
+const unknown = city?.agents.filter((a) => a.verdict === "unknown").length ?? 0;
 const state = VERDICT_STATE[v];
+let count = null, stateText = "No feed read", countSuffix = " classified";
+if (!hasFeed && v === "unknown" && n !== null) stateText = `${n} awaiting evidence`;
+else if (hasFeed && city.snapshotFreshness === "untrusted") stateText = "Feed timestamp untrusted";
+else if (hasFeed && n !== null) {
+const coverage = v !== "unknown" && unknown > 0 ? ` · ${unknown} unknown` : "";
+const provenance = city.simulated ? " · simulation" : city.viewing ? " · history"
+: city.snapshotFreshness === "stale" ? " · stale snapshot" : city.feedOrigin === "saved" ? " · saved snapshot"
+: city.snapshotFreshness !== "live" || city.runtimeLabel !== "live read" ? " · snapshot" : "";
+countSuffix = v === "unknown" ? " without evidence" : " classified";
+stateText = `${n}${countSuffix}${coverage}${provenance}`;
+if (!coverage && !provenance) count = n;
+}
 return {
 id: `filter-${v}`, kind: "filter", tag: "Filter", label: `${VERDICTS[v].label} towers`, meta: "Show only these",
-state: n ? state : "none", icon: STATE_ICON[state], stateText: `${n} now`, count: n, chip: null,
+state: n ? state : "none", icon: STATE_ICON[state], stateText, count, countSuffix, chip: null,
 keywords: `filter status ${v} ${VERDICTS[v].label} towers`.toLowerCase(), action: { type: "filter", id: v },
 };
 });
