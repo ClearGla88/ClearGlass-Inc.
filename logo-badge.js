@@ -31,8 +31,8 @@
     {
       group: "Start here",
       name: "Security Quick-Audit",
-      price: "CAD $249 one-time",
-      url: "https://buy.stripe.com/8x2eVe7ZG0mFam00LG4Ni03"
+      price: "CAD $281.37 one-time",
+      url: "https://buy.stripe.com/bJe14obbS7P73XCdys4Ni0a"
     },
     {
       group: "Start here",
