@@ -11,7 +11,7 @@
     "check:skills": "node scripts/build-manifest.mjs --check"
   },
   "dependencies": {
-    "agents": "0.32.0",
+    "agents": "0.38.1",
     "ai": "7.1.21",
     "zod": "4.6.7"
   }
