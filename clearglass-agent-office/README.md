@@ -169,3 +169,7 @@ Keep the flag off until the host, data allowed to leave it, and API budget
 are approved. The provider caps each request; it does not enforce a project
 budget. Use synthetic drafts for the first smoke test. No change to the
 production guard or staging dispatcher is made here.
+
+## Optional Cloudflare Agent Skills adapter
+
+The opt-in [governed skill catalog](packages/cloudflare-skill-catalog/README.md) adds locally tested progressive-disclosure skills for the eight proposed Agent City assessment districts. It does not activate agents, modify runtime grants, or deploy a Worker.

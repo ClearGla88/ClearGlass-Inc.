@@ -1,0 +1,18 @@
+{
+  "name": "@clearglass/agent-city-skill-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check:skills": "node scripts/build-manifest.mjs --check"
+  },
+  "dependencies": {
+    "agents": "0.32.0",
+    "ai": "7.1.21",
+    "zod": "4.6.7"
+  }
+}
