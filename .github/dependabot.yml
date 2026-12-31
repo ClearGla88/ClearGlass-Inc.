@@ -41,6 +41,7 @@ updates:
       - "/aegis-glass"
       - "/aegis-glass-platform"
       - "/clearglass-agent-office/apps/web"
+      - "/clearglass-agent-office/packages/cloudflare-skill-catalog"
       - "/tests/browser"
     schedule:
       interval: weekly
